@@ -11,7 +11,7 @@ from backend.app.main import app
 
 client = TestClient(app)
 
-# Valid IDs that exist in the processed CSV files
+# Valid IDs that exist in the fixture CSVs (tests/fixtures/processed/)
 VALID_PLAYER = "A. Ancer"
 VALID_COURSE = "Muirfield Village Golf Club - Dublin, OH"
 
