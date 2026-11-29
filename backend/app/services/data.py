@@ -10,56 +10,61 @@ from backend.app.config import settings
 
 logger = logging.getLogger(__name__)
 
+class DataUnavailableError(RuntimeError):
+    """Raised when a lookup needs a data file that hasn't been generated."""
+
+
 class DataService:
     """Handle data loading and caching."""
 
-    _cache: Dict = {}
+    # Resolved CSV path -> (mtime_ns, DataFrame). Keyed by path so changing
+    # settings.data_path (e.g. in tests) never serves another directory's data,
+    # and by mtime so regenerated CSVs are picked up without a restart.
+    # Cached frames are shared between requests: treat them as read-only.
+    _cache: Dict[Path, Tuple[int, pd.DataFrame]] = {}
+
+    @classmethod
+    def _load_csv(cls, filename: str, label: str) -> Optional[pd.DataFrame]:
+        path = (settings.data_path / "processed" / filename).resolve()
+        try:
+            mtime = path.stat().st_mtime_ns
+        except FileNotFoundError:
+            cls._cache.pop(path, None)
+            logger.warning(f"{label} not found at {path}")
+            return None
+
+        cached = cls._cache.get(path)
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
+
+        try:
+            df = pd.read_csv(path)
+        except Exception as e:
+            logger.error(f"Error loading {label}: {e}")
+            return None
+        cls._cache[path] = (mtime, df)
+        logger.info(f"Loaded {label}: {len(df)} rows")
+        return df
+
+    @classmethod
+    def clear_cache(cls) -> None:
+        cls._cache.clear()
 
     @classmethod
     def load_player_stats(cls) -> Optional[pd.DataFrame]:
         """Load processed player statistics."""
-        try:
-            path = settings.data_path / "processed" / "player_stats.csv"
-            if path.exists():
-                df = pd.read_csv(path)
-                logger.info(f"Loaded player stats: {len(df)} rows")
-                return df
-            logger.warning(f"Player stats not found at {path}")
-            return None
-        except Exception as e:
-            logger.error(f"Error loading player stats: {e}")
-            return None
-        
+        return cls._load_csv("player_stats.csv", "player stats")
+
     @classmethod
     def load_course_features(cls) -> Optional[pd.DataFrame]:
         """Load processed course features."""
-        try:
-            path = settings.data_path / "processed" / "course_features.csv"
-            if path.exists():
-                df = pd.read_csv(path)
-                logger.info(f"Loaded course features: {len(df)} courses")
-                return df
-            logger.warning(f"Course features not found at {path}")
-            return None
-        except Exception as e:
-            logger.error(f"Error loading course features: {e}")
-            return None
-        
+        return cls._load_csv("course_features.csv", "course features")
+
     @classmethod
     def load_tournament_results(cls) -> Optional[pd.DataFrame]:
         """Load tournament results."""
-        try:
-            path = settings.data_path / "processed" / "tournament_results.csv"
-            if path.exists():
-                df = pd.read_csv(path)
-                logger.info(f"Loaded tournament results: {len(df)} records")
-                return df
-            logger.warning(f"Tournament results not found at {path}")
-            return None
-        except Exception as e:
-            logger.error(f"Error loading tournament results: {e}")
-            return None
-        
+        return cls._load_csv("tournament_results.csv", "tournament results")
+
     @classmethod
     def get_all_data(cls) -> Dict[str, Optional[pd.DataFrame]]:
         """Load all required data."""
@@ -97,16 +102,16 @@ class DataService:
     def player_exists(cls, player_id: str) -> bool:
         """Check if a player_id exists in the player stats data."""
         df = cls.load_player_stats()
-        if df is None:
-            return True  # fail open: can't validate without data
+        if df is None or "player_id" not in df.columns:
+            raise DataUnavailableError("Player stats data is not available")
         return player_id in df["player_id"].values
 
     @classmethod
     def course_exists(cls, course_id: str) -> bool:
         """Check if a course_id exists in the course features data."""
         df = cls.load_course_features()
-        if df is None:
-            return True
+        if df is None or "course_id" not in df.columns:
+            raise DataUnavailableError("Course features data is not available")
         return course_id in df["course_id"].values
 
     @classmethod

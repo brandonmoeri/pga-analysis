@@ -12,7 +12,7 @@ import logging
 from backend.app.models import PredictionRequest, PredictionResponse, OutcomeProbabilities, CourseHistory
 from backend.app.services.outcomes import OutcomeService
 from backend.app.services.course_fit import CourseFitService
-from backend.app.services.data import DataService
+from backend.app.services.data import DataService, DataUnavailableError
 from backend.app.services.features import FeatureService
 
 logger = logging.getLogger(__name__)
@@ -86,6 +86,9 @@ async def predict_player_outcome(request: PredictionRequest):
         )
     except HTTPException:
         raise
+    except DataUnavailableError as e:
+        logger.error(f"Cannot validate prediction request: {e}")
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         logger.error(f"Error in predict_player_outcome: {e}")
         raise HTTPException(status_code=500, detail=str(e))
