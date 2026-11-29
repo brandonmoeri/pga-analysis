@@ -34,13 +34,14 @@ class ConnectionManager:
         logger.info(f"Client connected to stream: {stream_id}")
 
     def disconnect(self, websocket: WebSocket, stream_id: str):
-        """Remove a disconnected client."""
-        if stream_id in self.active_connections:
-            self.active_connections[stream_id].remove(websocket)
-            if not self.active_connections[stream_id]:
-                del self.active_connections[stream_id]
-                if stream_id in self.active_streams:
-                    del self.active_streams[stream_id]
+        """Remove a disconnected client. Safe to call more than once."""
+        connections = self.active_connections.get(stream_id)
+        if connections is None or websocket not in connections:
+            return
+        connections.remove(websocket)
+        if not connections:
+            del self.active_connections[stream_id]
+            self.active_streams.pop(stream_id, None)
         logger.info(f"Client disconnected from stream: {stream_id}")
 
     async def broadcast(self, stream_id: str, message: RankingStreamMessage):

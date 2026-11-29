@@ -14,8 +14,8 @@ from backend.app.websockets.ranking_stream import (
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ws", tags=["websocket"])
 
-@router.websocket("/ws/rankings/tournament")
-async def websocket_tournament_rankings(
+@router.websocket("/predictions/tournament")
+async def websocket_tournament_predictions(
     websocket: WebSocket,
     tournament_name: str = Query(..., description="Tournament name"),
     courses: str = Query(..., description="Comma-separated course IDs"),
@@ -34,6 +34,7 @@ async def websocket_tournament_rankings(
         - {type: "error", message: str}
     """
     stream_id = f"predictions_{tournament_name}_{datetime.now().timestamp()}"
+    stream_task = None
 
     try:
         await manager.connect(websocket, stream_id)
@@ -52,17 +53,17 @@ async def websocket_tournament_rankings(
             )
         )
 
-        # Keep connection open
-        try:
-            while True:
-                data = await websocket.receive_text()
-                if data == "cancel":
-                    stream_task.cancel()
-                    break
-        except WebSocketDisconnect:
-            logger.info(f"Client disconnected from stream: {stream_id}")
-            stream_task.cancel()
+        # Keep connection open until the client cancels or disconnects
+        while True:
+            data = await websocket.receive_text()
+            if data == "cancel":
+                break
 
+    except WebSocketDisconnect:
+        logger.info(f"Client disconnected from stream: {stream_id}")
     except Exception as e:
         logger.error(f"WebSocket error: {e}")
+    finally:
+        if stream_task is not None:
+            stream_task.cancel()
         manager.disconnect(websocket, stream_id)

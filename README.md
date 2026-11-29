@@ -90,7 +90,7 @@ The 11 endpoint tests need the processed CSVs. They replace the prediction servi
 | `GET /api/data/stats/player/{id}` | **Placeholder:** fixed values |
 | `POST /api/data/update-stats` | **Placeholder:** reports success without fetching data |
 | `GET /api/predictions/historical/{id}` | **Not implemented:** returns an empty list |
-| WebSocket ranking stream | **Untested:** built on the placeholder services, at `/ws/ws/rankings/tournament` |
+| WebSocket prediction stream | **Untested:** built on the placeholder services, at `/ws/predictions/tournament` |
 | CLI (`cli.py`) | `info`, `api` and `update` run, with placeholder data. `predict`, `rank`, `explain` and `features` show no results because the CLI never loads the models |
 
 The React app has Dashboard, Predictions, Rankings and Explanations pages, and it inherits the behavior above.
