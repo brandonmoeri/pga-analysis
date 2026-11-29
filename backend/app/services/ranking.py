@@ -34,17 +34,24 @@ class RankingService:
             if player_ids is None:
                 player_ids = [f"player_{i}" for i in range(1, 151)]  # Mock data
             
-            rankings = []
-            for rank, player_id in enumerate(player_ids[:top_n], 1):
+            # Score every player first, then sort by fit (higher is better)
+            # so ranks reflect performance rather than input order.
+            scored = []
+            for player_id in player_ids:
                 fit_result = CourseFitService.predict_player_course_fit(player_id, course_id)
                 if fit_result:
-                    rankings.append({
-                        "rank": rank,
+                    scored.append({
                         "player_id": player_id,
                         "fit_score": fit_result["fit_score"],
                         "confidence": fit_result["confidence"]
                     })
-            
+
+            scored.sort(key=lambda x: x["fit_score"], reverse=True)
+            rankings = [
+                {"rank": rank, **item}
+                for rank, item in enumerate(scored[:top_n], 1)
+            ]
+
             return {
                 "course_id": course_id,
                 "total_ranked": len(rankings),
