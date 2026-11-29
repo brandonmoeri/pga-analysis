@@ -1,0 +1,4 @@
+course_id,course_name,yardage,par,par_3,par_4,par_5,fairway_width_avg,green_size_avg,rough_severity,hazard_count,elevation_change,slope_rating,course_rating
+"Muirfield Village Golf Club - Dublin, OH","Muirfield Village Golf Club - Dublin, OH",7200.0,72.0,4.0,10.0,4.0,32.0,6000.0,3.0,30.0,50.0,140.0,74.5
+"Colonial - Ft. Worth, TX","Colonial - Ft. Worth, TX",7200.0,72.0,4.0,10.0,4.0,32.0,6000.0,3.0,30.0,50.0,140.0,74.5
+"Southern Hills Country Club - Tulsa, OK","Southern Hills Country Club - Tulsa, OK",7200.0,72.0,4.0,10.0,4.0,32.0,6000.0,3.0,30.0,50.0,140.0,74.5

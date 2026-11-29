@@ -48,9 +48,11 @@ async def get_tournament_rankings(request: RankingRequest):
                 for item in ranking.get("aggregate_ranking", [])
             ]
         )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in get_tournament_rankings: {e}")
-        raise HTTPException(status_code=500, details=str(e))
+        raise HTTPException(status_code=500, detail=str(e))
     
 @router.get(
     "/player/{player_id}/course-fits",

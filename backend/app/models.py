@@ -117,7 +117,8 @@ class RankingResponse(BaseModel):
 class FeatureImportance(BaseModel):
     """Feature importance entry."""
     feature: str
-    importance: float = Field(..., ge=0, description="Importance score")
+    importance: float = Field(..., ge=0, description="Importance score (magnitude; for SHAP, |shap_value|)")
+    shap_value: Optional[float] = Field(None, description="Signed SHAP contribution (local explanations only)")
     contribution: Optional[str] = Field(None, description="Direction: positive/negative")
 
 

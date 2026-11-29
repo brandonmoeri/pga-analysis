@@ -60,7 +60,7 @@ export default function Explanations() {
                   <div key={i} className="flex items-center justify-between">
                     <span className="font-medium">{feature.feature}</span>
                     <span className="text-sm text-gray-600">
-                      {feature.importance.toFixed(4)}
+                      {(feature.shap_value ?? feature.importance).toFixed(4)}
                     </span>
                   </div>
                 )

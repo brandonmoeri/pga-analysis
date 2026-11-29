@@ -37,10 +37,17 @@ async def get_local_explanation(request: ExplanationRequest):
         top_features = [
             FeatureImportance(
                 feature=f["feature"],
-                importance=f["shap_value"],
-                contribution="positive" if f["shap_value"] > 0 else "negative"
+                importance=abs(f["shap_value"]),
+                shap_value=f["shap_value"],
+                contribution="positive" if f["shap_value"] >= 0 else "negative"
             )
             for f in explanation["top_features"]
+        ]
+
+        global_features = ExplanationService.get_global_feature_importance(top_n=request.top_n) or []
+        global_feature_importance = [
+            FeatureImportance(feature=f["feature"], importance=f["importance"])
+            for f in global_features
         ]
 
         return ExplanationResponse(
@@ -53,9 +60,11 @@ async def get_local_explanation(request: ExplanationRequest):
                 top_features=top_features,
                 base_value=explanation["base_value"]
             ),
-            global_feature_importance=top_features,
+            global_feature_importance=global_feature_importance,
             timestamp=datetime.now()
         )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in get_local_explanations: {e}")
         raise HTTPException(status_code=500, detail=str(e))
