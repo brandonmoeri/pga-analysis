@@ -51,8 +51,8 @@ async def get_tournament_rankings(request: RankingRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error in get_tournament_rankings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error in get_tournament_rankings: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
     
 @router.get(
     "/player/{player_id}/course-fits",
@@ -85,8 +85,8 @@ async def get_player_course_fits(player_id: str):
             "courses_analyzed": 3
         }
     except Exception as e:
-        logger.error(f"Error getting player course fits: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error getting player course fits: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
     
 @router.get(
     "/course/{course_id}/difficulty",
@@ -106,5 +106,5 @@ async def get_course_difficulty(course_id: str):
             "interpretation": "Moderate difficulty, below average scoring conditions"
         }
     except Exception as e:
-        logger.error(f"Error getting course difficulty: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error getting course difficulty: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")

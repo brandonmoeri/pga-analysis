@@ -29,8 +29,8 @@ async def update_player_stats():
             "timestamp": result.get("timestamp")
         }
     except Exception as e:
-        logger.error(f"Error updating stats: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error updating stats: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get(
@@ -58,8 +58,8 @@ async def get_player_stats(player_id: str):
             "last_updated": datetime.now().isoformat()
         }
     except Exception as e:
-        logger.error(f"Error getting player stats: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error getting player stats: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get(
@@ -76,8 +76,8 @@ async def get_courses():
             "courses": courses,
         }
     except Exception as e:
-        logger.error(f"Error getting courses: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error getting courses: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get(
@@ -100,5 +100,5 @@ async def get_data_info():
             "coverage": scraper_info["coverage"]
         }
     except Exception as e:
-        logger.error(f"Error getting data info: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error getting data info: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")

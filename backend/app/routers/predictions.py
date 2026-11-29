@@ -88,10 +88,10 @@ async def predict_player_outcome(request: PredictionRequest):
         raise
     except DataUnavailableError as e:
         logger.error(f"Cannot validate prediction request: {e}")
-        raise HTTPException(status_code=503, detail=str(e))
+        raise HTTPException(status_code=503, detail="Data is temporarily unavailable")
     except Exception as e:
-        logger.error(f"Error in predict_player_outcome: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error in predict_player_outcome: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
     
 @router.get(
     "/historical/{player_id}",
@@ -108,5 +108,5 @@ async def get_prediction_history(player_id: str, limit: int = 10):
             "note": "Prediction history not yet implemented - requires database"
         }
     except Exception as e:
-        logger.error(f"Error getting prediction history: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error getting prediction history: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")

@@ -32,10 +32,10 @@ class ScraperService:
                 "message": "Player stats updated successfully"
             }
         except Exception as e:
-            logger.error(f"Error updating player stats: {e}")
+            logger.exception(f"Error updating player stats: {e}")
             return {
                 "status": "error",
-                "error": str(e),
+                "error": "Failed to update player stats",
                 "timestamp": datetime.now().isoformat()
             }
     

@@ -178,12 +178,12 @@ class RankingStreamService:
             )
 
         except Exception as e:
-            logger.error(f"Error in ranking stream: {e}")
+            logger.exception(f"Error in ranking stream: {e}")
             await manager.broadcast(
                 stream_id,
                 RankingStreamMessage(
                     type="error",
-                    message=f"Error during ranking computation: {str(e)}"
+                    message="Error during ranking computation"
                 )
             )
         finally:
@@ -335,12 +335,12 @@ class PredictionStreamService:
             )
             
         except Exception as e:
-            logger.error(f"Error in prediction stream: {e}")
+            logger.exception(f"Error in prediction stream: {e}")
             await manager.broadcast(
                 stream_id,
                 RankingStreamMessage(
                     type="error",
-                    message=f"Error during prediction computation: {str(e)}",
+                    message="Error during prediction computation",
                 )
             )
         finally:

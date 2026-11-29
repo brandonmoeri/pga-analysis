@@ -132,7 +132,7 @@ async def general_exception_handler(request, exc):
         status_code=500,
         content={
             "error": "Internal Server Error",
-            "detail": str(exc),
+            "detail": "An unexpected error occurred.",
             "timestamp": datetime.now().isoformat(),
         },
     )
@@ -151,7 +151,7 @@ app.include_router(ws_router, prefix="")
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
-        "main:app",
+        "backend.app.main:app",
         host=settings.host,
         port=settings.port,
         reload=settings.debug,

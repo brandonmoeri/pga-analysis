@@ -66,8 +66,8 @@ async def get_local_explanation(request: ExplanationRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error in get_local_explanations: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error in get_local_explanations: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
     
 @router.get(
     "/feature-importance",
@@ -92,5 +92,5 @@ async def get_feature_importance(top_n: int = 15):
             for f in features
         ]
     except Exception as e:
-        logger.error(f"Error getting feature importance: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception(f"Error getting feature importance: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
