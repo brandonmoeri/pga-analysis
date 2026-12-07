@@ -185,15 +185,45 @@ xgb_full = xgb.XGBRegressor(**XGB_PARAMS)
 lgb_full = lgb.LGBMRegressor(**LGB_PARAMS)
 baseline = np.full(len(test), train["sg_total"].mean())
 
-results = pd.DataFrame([
-    score("Baseline (training mean)", baseline),
-    score("XGBoost: form", fit(FORM_FEATURES, xgb.XGBRegressor(**XGB_PARAMS))),
-    score("XGBoost: form + course history", fit(FORM_FEATURES + HISTORY_FEATURES, xgb.XGBRegressor(**XGB_PARAMS))),
-    score("XGBoost: all features", fit(ALL_FEATURES, xgb_full)),
-    score("LightGBM: all features", fit(ALL_FEATURES, lgb_full)),
-]).set_index("model")
+predictions = {
+    "Baseline (training mean)": baseline,
+    "XGBoost: form": fit(FORM_FEATURES, xgb.XGBRegressor(**XGB_PARAMS)),
+    "XGBoost: form + course history": fit(FORM_FEATURES + HISTORY_FEATURES, xgb.XGBRegressor(**XGB_PARAMS)),
+    "XGBoost: all features": fit(ALL_FEATURES, xgb_full),
+    "LightGBM: all features": fit(ALL_FEATURES, lgb_full),
+}
+results = pd.DataFrame([score(name, pred) for name, pred in predictions.items()]).set_index("model")
 
 print(results.round(4).to_string())
+
+# %% [markdown]
+# ### Is the course gain distinguishable from zero?
+#
+# Rows within an event share conditions, so they are not independent. Resample
+# whole test events with replacement and recompute the RMSE gain of the
+# all-features model over the form-only model each time. The 95% interval is
+# the 2.5th to 97.5th percentile of those gains.
+
+# %%
+N_BOOTSTRAP = 2000
+
+sq_err = pd.DataFrame({
+    "event": test["event"].to_numpy(),
+    "form": (test["sg_total"].to_numpy() - predictions["XGBoost: form"]) ** 2,
+    "all": (test["sg_total"].to_numpy() - predictions["XGBoost: all features"]) ** 2,
+})
+per_event = sq_err.groupby("event").agg(n=("form", "size"), form=("form", "sum"), all=("all", "sum"))
+
+rng = np.random.default_rng(SEED)
+draws = rng.integers(0, len(per_event), size=(N_BOOTSTRAP, len(per_event)))
+n, sse_form, sse_all = (per_event[c].to_numpy()[draws].sum(axis=1) for c in ["n", "form", "all"])
+gains = np.sqrt(sse_form / n) - np.sqrt(sse_all / n)
+
+point_gain = results.loc["XGBoost: form", "RMSE"] - results.loc["XGBoost: all features", "RMSE"]
+low, high = np.percentile(gains, [2.5, 97.5])
+print(f"RMSE gain from course features: {point_gain:.3f} "
+      f"(95% event-level bootstrap interval {low:.3f} to {high:.3f}, "
+      f"{len(per_event)} events, {N_BOOTSTRAP} resamples)")
 
 # %% [markdown]
 # ## 4. Which features matter?
@@ -238,7 +268,13 @@ next_event = (
     .assign(**{col: np.nan for col in SG_COLS})
 )
 history = pd.concat([events[["player_key", "date", *SG_COLS]], next_event[["player_key", "date", *SG_COLS]]])
-form_now = add_form_features(history.sort_values("player_key", kind="stable")).groupby("player_key").last()
+# tail(1), not last(): last() skips NaNs per column, so a missing feature on the
+# placeholder row would silently take the value from the previous event.
+form_now = (
+    add_form_features(history.sort_values("player_key", kind="stable"))
+    .groupby("player_key").tail(1)
+    .set_index("player_key")
+)
 form_now = form_now[form_now.index.isin(recent.index) & (form_now["prior_events"] >= MIN_FIELD_EVENTS)].reset_index()
 
 course_history = (
