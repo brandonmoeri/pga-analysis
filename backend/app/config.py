@@ -4,7 +4,7 @@ Handles environment variables, model paths, and app settings.
 """
 
 from pathlib import Path
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 import os
 from typing import List
 
@@ -56,9 +56,10 @@ class Settings(BaseSettings):
     ws_max_connections: int = 100
     ws_timeout: int = 60
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = False
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        case_sensitive=False,
+    )
 
     def get_cors_origins(self) -> List[str]:
         """Get CORS origins, including production domain if set."""

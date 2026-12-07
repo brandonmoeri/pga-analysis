@@ -2,14 +2,18 @@
 Predictions router - player outcome predictions.
 """
 
-from multiprocessing import reduction
-
 from fastapi import APIRouter, HTTPException
 from typing import Optional
 from datetime import datetime
 import logging
 
-from backend.app.models import PredictionRequest, PredictionResponse, OutcomeProbabilities, CourseHistory
+from backend.app.models import (
+    PredictionRequest,
+    PredictionResponse,
+    OutcomeProbabilities,
+    CourseHistory,
+    ErrorResponse,
+)
 from backend.app.services.outcomes import OutcomeService
 from backend.app.services.course_fit import CourseFitService
 from backend.app.services.data import DataService, DataUnavailableError
@@ -22,10 +26,15 @@ router = APIRouter(prefix="/predictions", tags=["predictions"])
     "/player-outcome",
     response_model=PredictionResponse,
     summary="Predict player tournament outcomes",
-    description="Predict make cut, top-10, and win probabilities for a plyer at a course"
+    description="Predict make cut, top-10, and win probabilities for a player at a course",
+    responses={
+        404: {"model": ErrorResponse, "description": "Player or course not found"},
+        500: {"model": ErrorResponse, "description": "Prediction could not be generated"},
+        503: {"model": ErrorResponse, "description": "Data is temporarily unavailable"},
+    },
 )
 async def predict_player_outcome(request: PredictionRequest):
-    """Predict tournament outcomes for a plyer at a specific course."""
+    """Predict tournament outcomes for a player at a specific course."""
     try:
         if not DataService.player_exists(request.player_id):
             raise HTTPException(status_code=404, detail=f"Player '{request.player_id}' not found")
@@ -87,7 +96,7 @@ async def predict_player_outcome(request: PredictionRequest):
     except HTTPException:
         raise
     except DataUnavailableError as e:
-        logger.error(f"Cannot validate prediction request: {e}")
+        logger.exception(f"Cannot validate prediction request: {e}")
         raise HTTPException(status_code=503, detail="Data is temporarily unavailable")
     except Exception as e:
         logger.exception(f"Error in predict_player_outcome: {e}")
@@ -96,7 +105,10 @@ async def predict_player_outcome(request: PredictionRequest):
 @router.get(
     "/historical/{player_id}",
     summary="Get player prediction history",
-    description="Retrieve historical predictions for a player"
+    description="Retrieve historical predictions for a player",
+    responses={
+        500: {"model": ErrorResponse, "description": "Internal server error"},
+    },
 )
 async def get_prediction_history(player_id: str, limit: int = 10):
     """Get historical predictions for a player."""

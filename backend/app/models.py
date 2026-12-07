@@ -2,11 +2,11 @@
 Pydantic request/response models for API validation and documentation.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
-# WenSocket Models
+# WebSocket Models
 
 class RankingUpdate(BaseModel):
     """Single ranking update message."""
@@ -31,7 +31,7 @@ class PredictionUpdate(BaseModel):
     """Single prediction update message."""
     player_id: str
     course_id: str
-    fit_score: Optional[float]
+    fit_score: Optional[float] = None
     make_cut_prob: float
     top_10_prob: float
     win_prob: float
@@ -45,13 +45,14 @@ class PredictionRequest(BaseModel):
     player_id: str = Field(..., description="Player Identifier")
     course_id: str = Field(..., description="Course Identifier")
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "player_id": "scheffler_scottie",
                 "course_id": "augusta_national"
             }
         }
+    )
 
 class OutcomeProbabilities(BaseModel):
     """Outcome probability predictions."""
@@ -84,8 +85,8 @@ class RankingRequest(BaseModel):
     aggregation_method: str = Field(default="average", description="How to aggregate course rankings")
     top_n: int = Field(default=50, ge=1, le=200, description="Number of top players to return")
     
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "tournament_name": "masters_2024",
                 "courses": ["augusta_national"],
@@ -93,6 +94,7 @@ class RankingRequest(BaseModel):
                 "top_n": 100
             }
         }
+    )
 
 class PlayerRanking(BaseModel):
     """Single player ranking result."""

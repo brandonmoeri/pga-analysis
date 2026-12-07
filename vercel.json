@@ -3,12 +3,25 @@
     {
       "src": "backend/app/main.py",
       "use": "@vercel/python"
+    },
+    {
+      "src": "frontend/package.json",
+      "use": "@vercel/static-build",
+      "config": { "distDir": "dist" }
     }
   ],
   "routes": [
     {
+      "src": "/(api/.*|docs|redoc|openapi\\.json)",
+      "dest": "/backend/app/main.py"
+    },
+    {
+      "src": "/assets/(.*)",
+      "dest": "/frontend/assets/$1"
+    },
+    {
       "src": "/(.*)",
-      "dest": "backend/app/main.py"
+      "dest": "/frontend/index.html"
     }
   ]
 }
