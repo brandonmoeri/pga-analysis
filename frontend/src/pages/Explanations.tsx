@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useApi } from '../hooks/useApi'
 import { getExplanation, getFeatureImportance } from '../services/api'
 import SearchSelect from '../components/SearchSelect'
+import PageHeader from '../components/PageHeader'
+import FeatureImportance from '../components/FeatureImportance'
 import { useLookupOptions } from '../hooks/useLookupOptions'
 
 export default function Explanations() {
@@ -21,16 +23,25 @@ export default function Explanations() {
     importanceApi.execute()
   }
 
+  const local: Array<{ feature: string; value: number }> = (
+    explanationApi.data?.local_explanation?.top_features ?? []
+  ).map((f: any) => ({ feature: f.feature, value: f.shap_value ?? f.importance }))
+  const maxAbs = Math.max(...local.map((f) => Math.abs(f.value)), 1e-9)
+
   return (
-    <div className="space-y-8">
-      <h1 className="text-4xl font-bold">Model Explanations</h1>
+    <div className="page">
+      <PageHeader
+        eyebrow="Model explanations"
+        title="Read the model"
+        subtitle="See which stats push a prediction up or down for one player, and what matters most across the tour."
+      />
 
       {/* Local Explanation */}
-      <div className="space-y-4">
-        <h2 className="text-2xl font-semibold">Local Prediction Explanation</h2>
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold">One player, one course</h2>
         <div className="card">
-          {options.error && <p className="text-sm text-red-600 mb-4">{options.error}</p>}
-          <div className="grid grid-cols-2 gap-4 mb-4">
+          {options.error && <p className="text-sm text-flag mb-4">{options.error}</p>}
+          <div className="grid sm:grid-cols-2 gap-4 mb-6">
             <SearchSelect
               label="Player"
               options={options.players}
@@ -53,59 +64,64 @@ export default function Explanations() {
             disabled={explanationApi.loading || !playerID || !courseID}
             className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {explanationApi.loading ? 'Loading...' : 'Explain Prediction'}
+            {explanationApi.loading ? 'Loading…' : 'Explain prediction'}
           </button>
         </div>
 
-        {explanationApi.data?.local_explanation?.top_features && (
+        {local.length > 0 && (
           <div className="card">
-            <h3 className="text-lg font-semibold mb-4">Top Contributing Features</h3>
-            <div className="space-y-3">
-              {explanationApi.data.local_explanation.top_features.map(
-                (feature: any, i: number) => (
-                  <div key={i} className="flex items-center justify-between">
-                    <span className="font-medium">{feature.feature}</span>
-                    <span className="text-sm text-gray-600">
-                      {(feature.shap_value ?? feature.importance).toFixed(4)}
-                    </span>
-                  </div>
-                )
-              )}
+            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-5">
+              <h3 className="card-title">Top contributing features</h3>
+              <p className="text-xs text-pine/50">
+                <span className="text-fairway font-semibold">Green</span> helps the prediction,{' '}
+                <span className="text-flag font-semibold">red</span> hurts it
+              </p>
             </div>
+            <ul className="space-y-3">
+              {local.map((f) => {
+                const w = (Math.abs(f.value) / maxAbs) * 50
+                const positive = f.value >= 0
+                return (
+                  <li key={f.feature} className="grid sm:grid-cols-[minmax(0,14rem)_1fr_5rem] items-center gap-x-4 gap-y-1">
+                    <span className="text-sm font-medium truncate">{f.feature}</span>
+                    <div className="relative h-2.5 rounded-full bg-sand/50">
+                      <span className="absolute left-1/2 top-[-3px] bottom-[-3px] w-px bg-pine/25" />
+                      <div
+                        className={`absolute top-0 h-full rounded-full ${positive ? 'bg-fairway' : 'bg-flag'}`}
+                        style={positive ? { left: '50%', width: `${w}%` } : { right: '50%', width: `${w}%` }}
+                      />
+                    </div>
+                    <span className={`text-sm tabular-nums text-right ${positive ? 'text-fairway' : 'text-flag'}`}>
+                      {positive ? '+' : ''}
+                      {f.value.toFixed(4)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
           </div>
         )}
-      </div>
+
+        {explanationApi.error && (
+          <div className="card border-flag/30 bg-flag/5">
+            <p className="text-flag text-sm">Error: {explanationApi.error.message}</p>
+          </div>
+        )}
+      </section>
 
       {/* Global Feature Importance */}
-      <div className="space-y-4">
-        <h2 className="text-2xl font-semibold">Global Feature Importance</h2>
-        <button onClick={handleGetImportance} className="btn-primary">
-          {importanceApi.loading ? 'Loading...' : 'Get Feature Importance'}
-        </button>
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="text-2xl font-semibold">Across the tour</h2>
+          <button onClick={handleGetImportance} className="btn-primary">
+            {importanceApi.loading ? 'Loading…' : 'Get feature importance'}
+          </button>
+        </div>
 
         {importanceApi.data && Array.isArray(importanceApi.data) && (
-          <div className="card">
-            <div className="space-y-3">
-              {importanceApi.data.map((feature: any, i: number) => (
-                <div key={i}>
-                  <div className="flex justify-between mb-1">
-                    <span>{feature.feature}</span>
-                    <span className="text-sm text-gray-600">
-                      {(feature.importance * 100).toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="bg-gray-200 rounded-full h-2">
-                    <div
-                      className="bg-blue-600 h-2 rounded-full"
-                      style={{ width: `${feature.importance * 100}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <FeatureImportance features={importanceApi.data} />
         )}
-      </div>
+      </section>
     </div>
   )
 }

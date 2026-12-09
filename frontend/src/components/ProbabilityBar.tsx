@@ -5,53 +5,33 @@ interface Props {
 }
 
 const COLOR_MAP = {
-  green: {
-    fill: 'bg-green-500',
-    text: 'text-green-700',
-    track: 'bg-green-100',
-    badge: 'bg-green-50 text-green-800 border border-green-200',
-  },
-  yellow: {
-    fill: 'bg-yellow-400',
-    text: 'text-yellow-700',
-    track: 'bg-yellow-100',
-    badge: 'bg-yellow-50 text-yellow-800 border border-yellow-200',
-  },
-  red: {
-    fill: 'bg-red-500',
-    text: 'text-red-700',
-    track: 'bg-red-100',
-    badge: 'bg-red-50 text-red-800 border border-red-200',
-  },
+  green: { fill: 'from-fairway to-turf', text: 'text-fairway' },
+  yellow: { fill: 'from-gold to-gold-light', text: 'text-gold-dark' },
+  red: { fill: 'from-flag to-[#d9584c]', text: 'text-flag' },
 }
 
+/** A probability bar with a golf ball rolling out to the value. */
 export default function ProbabilityBar({ label, probability, color }: Props) {
   const pct = Math.min(100, Math.max(0, probability * 100))
   const c = COLOR_MAP[color]
 
-  // Terminal-style block bar: 20 chars wide
-  const filled = Math.round(pct / 5)
-  const empty = 20 - filled
-  const blockBar = '█'.repeat(filled) + '░'.repeat(empty)
-
   return (
-    <div className="font-mono">
-      {/* Label row */}
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-sm text-gray-500 w-24">{label}</span>
-        <span className={`text-xs px-2 py-0.5 rounded font-semibold ${c.badge}`}>
-          {pct.toFixed(1)}%
+    <div>
+      <div className="flex items-baseline justify-between mb-2">
+        <span className="text-sm font-medium text-pine/70">{label}</span>
+        <span className={`font-display text-2xl font-semibold tabular-nums ${c.text}`}>
+          {pct.toFixed(1)}
+          <span className="text-base">%</span>
         </span>
       </div>
-
-      {/* Block-character bar row */}
-      <div className={`text-sm tracking-widest mb-2 ${c.text}`}>{blockBar}</div>
-
-      {/* Visual fill bar */}
-      <div className={`h-2 rounded-full ${c.track} mb-4 overflow-hidden`}>
+      <div className="relative h-2.5 rounded-full bg-sand/60">
         <div
-          className={`h-full rounded-full ${c.fill} transition-all duration-500`}
+          className={`h-full rounded-full bg-gradient-to-r ${c.fill} transition-[width] duration-700 ease-out`}
           style={{ width: `${pct}%` }}
+        />
+        <span
+          className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border border-sand-dark/60 shadow-[0_2px_4px_rgba(15,46,34,0.3)] transition-[left] duration-700 ease-out"
+          style={{ left: `${pct}%` }}
         />
       </div>
     </div>

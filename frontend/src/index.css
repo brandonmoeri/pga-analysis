@@ -2,22 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-gray-50 text-gray-900;
+@layer base {
+  body {
+    @apply bg-cream text-pine font-sans antialiased;
+  }
+  h1, h2, h3 {
+    @apply font-display;
+  }
 }
 
-.navbar {
-  @apply bg-white shadow;
+@layer components {
+  .page {
+    @apply max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-8;
+  }
+
+  /* Small letter-spaced label, like the headings on a scorecard */
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-dark;
+  }
+
+  .card {
+    @apply bg-paper rounded-2xl border border-sand shadow-[0_1px_2px_rgba(15,46,34,0.06),0_8px_24px_-12px_rgba(15,46,34,0.18)] p-6;
+  }
+
+  .card-title {
+    @apply font-display text-xl font-semibold text-pine;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center gap-2 bg-fairway text-cream px-5 py-2.5 rounded-full font-medium
+      shadow-sm transition hover:bg-pine focus:outline-none focus-visible:ring-2 focus-visible:ring-gold
+      focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center gap-2 bg-sand/60 text-pine px-5 py-2.5 rounded-full font-medium transition hover:bg-sand;
+  }
+
+  .input {
+    @apply w-full bg-white border border-sand rounded-lg px-3 py-2 text-pine placeholder:text-pine/40
+      focus:outline-none focus:ring-2 focus:ring-fairway/50 focus:border-fairway transition;
+  }
+
+  .field-label {
+    @apply block text-xs font-semibold uppercase tracking-wider text-pine/60 mb-2;
+  }
+
+  .stat-value {
+    @apply font-display text-3xl font-semibold tabular-nums text-pine;
+  }
 }
 
-.card {
-  @apply bg-white rounded-lg shadow p-6;
+/* Waving flag on the pin */
+@keyframes flag-wave {
+  0%, 100% { transform: skewY(0deg) scaleX(1); }
+  50% { transform: skewY(-4deg) scaleX(0.94); }
+}
+.flag-wave {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: flag-wave 2.6s ease-in-out infinite;
 }
 
-.btn-primary {
-  @apply bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition;
+@keyframes cue-roll {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  60% { transform: translateY(10px); opacity: 0.35; }
+}
+.cue-roll {
+  animation: cue-roll 1.8s ease-in-out infinite;
 }
 
-.btn-secondary {
-  @apply bg-gray-200 text-gray-900 px-4 py-2 rounded hover:bg-gray-300 transition;
+@media (prefers-reduced-motion: reduce) {
+  .flag-wave, .cue-roll { animation: none; }
 }

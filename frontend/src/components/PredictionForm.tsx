@@ -22,9 +22,9 @@ export default function PredictionForm({
 
   return (
     <div className="card">
-      <h2 className="text-2xl font-semibold mb-6">Make a Prediction</h2>
-      {options.error && <p className="text-sm text-red-600 mb-4">{options.error}</p>}
-      <div className="grid grid-cols-2 gap-4 mb-6">
+      <h2 className="card-title mb-5">Set up the shot</h2>
+      {options.error && <p className="text-sm text-flag mb-4">{options.error}</p>}
+      <div className="grid sm:grid-cols-2 gap-4 mb-6">
         <SearchSelect
           label="Player"
           options={options.players}
@@ -47,7 +47,7 @@ export default function PredictionForm({
         disabled={loading || !player || !course}
         className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        {loading ? 'Predicting...' : 'Get Prediction'}
+        {loading ? 'Predicting…' : 'Get prediction'}
       </button>
     </div>
   )

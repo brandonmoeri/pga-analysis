@@ -3,6 +3,19 @@ import { useApi } from '../hooks/useApi'
 import { predictPlayerOutcome } from '../services/api'
 import PredictionForm from '../components/PredictionForm'
 import ProbabilityBar from '../components/ProbabilityBar'
+import PageHeader from '../components/PageHeader'
+
+function Tile({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
+  return (
+    <div className="px-5 py-4">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-pine/50">{label}</p>
+      <p className="font-display text-2xl font-semibold tabular-nums mt-1">{children}</p>
+      {note && <p className="text-xs text-pine/45 mt-0.5">{note}</p>}
+    </div>
+  )
+}
+
+const signed = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`
 
 export default function Predictions() {
   const [selectedPlayer, setSelectedPlayer] = useState('')
@@ -17,9 +30,15 @@ export default function Predictions() {
     }
   }
 
+  const data = predictionApi.data
+
   return (
-    <div className="space-y-8">
-      <h1 className="text-4xl font-bold">Player Predictions</h1>
+    <div className="page">
+      <PageHeader
+        eyebrow="Player outcome"
+        title="Predictions"
+        subtitle="Pick a player and a course to see how well their game fits and how likely they are to contend."
+      />
 
       <PredictionForm
         player={selectedPlayer}
@@ -30,70 +49,59 @@ export default function Predictions() {
         loading={predictionApi.loading}
       />
 
-      {predictionApi.data && (
-        <div className="card">
-          {/* Header — matches CLI separator style */}
-          <div className="font-mono text-gray-400 text-xs mb-1">{'='.repeat(50)}</div>
-          <div className="font-mono text-sm font-bold text-gray-700 mb-1">PLAYER OUTCOME PREDICTION</div>
-          <div className="font-mono text-gray-400 text-xs mb-4">{'='.repeat(50)}</div>
+      {data && (
+        <div className="card p-0 overflow-hidden">
+          {/* Scorecard header */}
+          <div className="bg-pine text-cream px-6 py-5 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow text-gold-light">Player outcome prediction</p>
+              <h2 className="text-3xl font-semibold mt-1">{data.player_id}</h2>
+              <p className="text-cream/60 text-sm mt-0.5">at {data.course_id}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] uppercase tracking-wider text-cream/50">Confidence</p>
+              <p className="font-display text-3xl font-semibold tabular-nums text-gold-light">
+                {(data.confidence * 100).toFixed(1)}%
+              </p>
+            </div>
+          </div>
 
-          <div className="font-mono text-sm text-gray-600 mb-6 space-y-1">
-            <p>Player:  <span className="text-gray-900 font-semibold">{predictionApi.data.player_id}</span></p>
-            <p>Course:  <span className="text-gray-900 font-semibold">{predictionApi.data.course_id}</span></p>
-            {predictionApi.data.fit_score != null && (
-              <p>Fit Score: <span className="text-gray-900 font-semibold">{predictionApi.data.fit_score.toFixed(2)} strokes</span></p>
+          <div className="grid grid-cols-2 md:grid-cols-3 divide-x divide-sand border-b border-sand bg-cream/40">
+            {data.fit_score != null && (
+              <Tile label="Course fit" note="strokes vs. field">
+                <span className={data.fit_score >= 0 ? 'text-fairway' : 'text-flag'}>
+                  {signed(data.fit_score)}
+                </span>
+              </Tile>
             )}
-            <p>Confidence: <span className="text-gray-900 font-semibold">{(predictionApi.data.confidence * 100).toFixed(1)}%</span></p>
+            {data.course_history && (
+              <>
+                <Tile label="SG at course" note="historical average">
+                  <span className={data.course_history.sg_avg >= 0 ? 'text-fairway' : 'text-flag'}>
+                    {signed(data.course_history.sg_avg)}
+                  </span>
+                </Tile>
+                <Tile label="Appearances" note="starts at this course">
+                  {data.course_history.appearances}
+                </Tile>
+              </>
+            )}
           </div>
 
-          {predictionApi.data.course_history && (
-            <>
-              <div className="font-mono text-xs text-gray-400 mb-2">Course History:</div>
-              <div className="font-mono text-sm text-gray-600 mb-6 space-y-1">
-                <p>
-                  SG Avg:{' '}
-                  <span className={`font-semibold ${predictionApi.data.course_history.sg_avg >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                    {predictionApi.data.course_history.sg_avg >= 0 ? '+' : ''}
-                    {predictionApi.data.course_history.sg_avg.toFixed(2)}
-                  </span>
-                </p>
-                <p>
-                  Appearances:{' '}
-                  <span className="text-gray-900 font-semibold">
-                    {predictionApi.data.course_history.appearances}
-                  </span>
-                </p>
-              </div>
-            </>
-          )}
-
-          <div className="font-mono text-xs text-gray-400 mb-4">Tournament Outcomes:</div>
-
-          <div className="space-y-1">
-            <ProbabilityBar
-              label="Make Cut"
-              probability={predictionApi.data.outcome_probabilities.make_cut}
-              color="green"
-            />
-            <ProbabilityBar
-              label="Top 10"
-              probability={predictionApi.data.outcome_probabilities.top_10}
-              color="yellow"
-            />
-            <ProbabilityBar
-              label="Win"
-              probability={predictionApi.data.outcome_probabilities.win}
-              color="red"
-            />
+          <div className="p-6">
+            <h3 className="card-title mb-5">Tournament outcomes</h3>
+            <div className="grid md:grid-cols-3 gap-6">
+              <ProbabilityBar label="Make cut" probability={data.outcome_probabilities.make_cut} color="green" />
+              <ProbabilityBar label="Top 10" probability={data.outcome_probabilities.top_10} color="yellow" />
+              <ProbabilityBar label="Win" probability={data.outcome_probabilities.win} color="red" />
+            </div>
           </div>
-
-          <div className="font-mono text-gray-400 text-xs mt-4">{'='.repeat(50)}</div>
         </div>
       )}
 
       {predictionApi.error && (
-        <div className="card bg-red-50 border border-red-200">
-          <p className="text-red-700 font-mono text-sm">Error: {predictionApi.error.message}</p>
+        <div className="card border-flag/30 bg-flag/5">
+          <p className="text-flag text-sm">Error: {predictionApi.error.message}</p>
         </div>
       )}
     </div>

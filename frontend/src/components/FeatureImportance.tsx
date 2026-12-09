@@ -8,31 +8,29 @@ interface Props {
 }
 
 export default function FeatureImportance({ features }: Props) {
-  const maxImportance = Math.max(...features.map(f => f.importance))
+  const maxImportance = Math.max(...features.map((f) => f.importance), 0.0001)
 
   return (
     <div className="card">
-      <h2 className="text-2xl font-semibold mb-6">Feature Importance</h2>
-      <div className="space-y-4">
+      <ol className="space-y-4">
         {features.map((feature, i) => (
-          <div key={i}>
-            <div className="flex justify-between mb-1">
-              <span className="font-medium">{feature.feature}</span>
-              <span className="text-sm text-gray-600">
-                {(feature.importance * 100).toFixed(1)}%
-              </span>
+          <li key={feature.feature} className="grid grid-cols-[1.75rem_1fr_auto] items-center gap-3">
+            <span className="font-display text-pine/40 tabular-nums">{i + 1}</span>
+            <div>
+              <p className="text-sm font-medium mb-1.5">{feature.feature}</p>
+              <div className="h-1.5 rounded-full bg-sand/60 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-fairway to-turf"
+                  style={{ width: `${(feature.importance / maxImportance) * 100}%` }}
+                />
+              </div>
             </div>
-            <div className="bg-gray-200 rounded-full h-3">
-              <div
-                className="bg-gradient-to-r from-blue-400 to-blue-600 h-3 rounded-full"
-                style={{
-                  width: `${(feature.importance / maxImportance) * 100}%`,
-                }}
-              />
-            </div>
-          </div>
+            <span className="text-sm tabular-nums text-pine/70 w-14 text-right">
+              {(feature.importance * 100).toFixed(1)}%
+            </span>
+          </li>
         ))}
-      </div>
+      </ol>
     </div>
   )
 }

@@ -118,7 +118,7 @@ export default function SearchSelect({
 
   return (
     <div className="relative">
-      <label htmlFor={id} className="block text-sm font-medium mb-2">
+      <label htmlFor={id} className="field-label">
         {label}
       </label>
       <input
@@ -143,22 +143,22 @@ export default function SearchSelect({
         }}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        className={`w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-          showUnmatched ? 'border-red-400' : ''
+        className={`input ${
+          showUnmatched ? 'border-flag/60' : ''
         }`}
       />
       {showUnmatched && (
-        <p className="text-xs text-red-600 mt-1">Choose a {label.toLowerCase()} from the list.</p>
+        <p className="text-xs text-flag mt-1">Choose a {label.toLowerCase()} from the list.</p>
       )}
       {open && !loading && (
         <ul
           id={`${id}-list`}
           ref={listRef}
           role="listbox"
-          className="absolute z-10 mt-1 w-full max-h-64 overflow-auto bg-white border rounded shadow-lg"
+          className="absolute z-20 mt-1 w-full max-h-64 overflow-auto bg-paper border border-sand rounded-lg shadow-xl py-1"
         >
           {filtered.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-gray-500">No matches</li>
+            <li className="px-3 py-2 text-sm text-pine/50">No matches</li>
           ) : (
             filtered.map((o, i) => (
               <li
@@ -172,11 +172,11 @@ export default function SearchSelect({
                 }}
                 onMouseEnter={() => setActive(i)}
                 className={`px-3 py-2 cursor-pointer text-sm flex justify-between gap-2 ${
-                  i === active ? 'bg-blue-50' : ''
-                } ${o.value === value ? 'font-semibold' : ''}`}
+                  i === active ? 'bg-sand/50' : ''
+                } ${o.value === value ? 'font-semibold text-fairway' : ''}`}
               >
                 <span>{o.label}</span>
-                {o.hint && <span className="text-gray-400 shrink-0">{o.hint}</span>}
+                {o.hint && <span className="text-pine/40 shrink-0">{o.hint}</span>}
               </li>
             ))
           )}
