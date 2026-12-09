@@ -65,6 +65,25 @@ def test_get_courses_entry_fields():
 
 
 # ---------------------------------------------------------------------------
+# /api/data/players
+# ---------------------------------------------------------------------------
+
+def test_get_players_shape():
+    response = client.get("/api/data/players")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total_players"] == len(data["players"])
+    assert VALID_PLAYER in data["players"]
+    assert all(isinstance(p, str) for p in data["players"])
+
+
+def test_get_players_sorted_by_surname():
+    players = client.get("/api/data/players").json()["players"]
+    surnames = [p.split(" ", 1)[-1].lower() for p in players]
+    assert surnames == sorted(surnames)
+
+
+# ---------------------------------------------------------------------------
 # /api/predictions/player-outcome — validation
 # ---------------------------------------------------------------------------
 

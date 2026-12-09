@@ -65,7 +65,7 @@ npm run dev
 
 `docker compose up` is also configured, serving the frontend on port 3000 and the API on port 8000. The compose file does not mount `models/`.
 
-IDs use the dataset's formats: players look like `A. Ancer`, and courses look like `Muirfield Village Golf Club - Dublin, OH`.
+IDs use the dataset's formats: players look like `A. Ancer`, and courses look like `Muirfield Village Golf Club - Dublin, OH`. The Predictions and Explanations pages pick both from searchable dropdowns, so typing `Scottie Scheffler` or `Augusta` finds `S. Scheffler` or `Augusta National Golf Club - Augusta, GA`.
 
 ### Data and model files
 
@@ -92,6 +92,7 @@ Behavior with the data and model files present:
 
 | Area | Current behavior |
 |------|------------------|
+| `GET /api/data/players` | **Works:** player IDs from the processed CSV, sorted by surname |
 | `GET /api/data/courses` | **Works:** served from the processed CSV |
 | `GET /api/health`, `/api/health/models` | **Works:** reports model load state and each model's manifest |
 | `POST /api/predictions/player-outcome` | **Placeholder:** returns 404 for unknown player or course IDs, then random fit scores and probabilities (a different answer on every call) and fixed top features. Returns 500 if the models aren't loaded |

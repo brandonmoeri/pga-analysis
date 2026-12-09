@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { useApi } from '../hooks/useApi'
 import { getExplanation, getFeatureImportance } from '../services/api'
+import SearchSelect from '../components/SearchSelect'
+import { useLookupOptions } from '../hooks/useLookupOptions'
 
 export default function Explanations() {
-  const [playerID, setPlayerID] = useState('scheffler_scottie')
-  const [courseID, setCourseID] = useState('augusta_national')
+  const [playerID, setPlayerID] = useState('')
+  const [courseID, setCourseID] = useState('')
   const explanationApi = useApi(() =>
     getExplanation(playerID, courseID, 10)
   )
   const importanceApi = useApi(() => getFeatureImportance(15))
+  const options = useLookupOptions()
 
   const handleExplain = () => {
     explanationApi.execute()
@@ -26,27 +29,30 @@ export default function Explanations() {
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold">Local Prediction Explanation</h2>
         <div className="card">
+          {options.error && <p className="text-sm text-red-600 mb-4">{options.error}</p>}
           <div className="grid grid-cols-2 gap-4 mb-4">
-            <div>
-              <label className="block text-sm font-medium mb-2">Player</label>
-              <input
-                type="text"
-                value={playerID}
-                onChange={(e) => setPlayerID(e.target.value)}
-                className="w-full border rounded px-3 py-2"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Course</label>
-              <input
-                type="text"
-                value={courseID}
-                onChange={(e) => setCourseID(e.target.value)}
-                className="w-full border rounded px-3 py-2"
-              />
-            </div>
+            <SearchSelect
+              label="Player"
+              options={options.players}
+              value={playerID}
+              onChange={setPlayerID}
+              placeholder="Search players, e.g. Scottie Scheffler"
+              loading={options.loading}
+            />
+            <SearchSelect
+              label="Course"
+              options={options.courses}
+              value={courseID}
+              onChange={setCourseID}
+              placeholder="Search courses, e.g. Augusta"
+              loading={options.loading}
+            />
           </div>
-          <button onClick={handleExplain} className="btn-primary">
+          <button
+            onClick={handleExplain}
+            disabled={explanationApi.loading || !playerID || !courseID}
+            className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+          >
             {explanationApi.loading ? 'Loading...' : 'Explain Prediction'}
           </button>
         </div>

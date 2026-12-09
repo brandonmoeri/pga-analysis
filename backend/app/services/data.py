@@ -115,6 +115,16 @@ class DataService:
         return course_id in df["course_id"].values
 
     @classmethod
+    def get_players_list(cls) -> list:
+        """Return all player IDs, sorted by surname then initial."""
+        df = cls.load_player_stats()
+        if df is None or "player_id" not in df.columns:
+            return []
+        ids = df["player_id"].dropna().astype(str).unique().tolist()
+        # IDs look like "S. Scheffler": sort by the surname, then the full ID.
+        return sorted(ids, key=lambda pid: (pid.split(" ", 1)[-1].lower(), pid.lower()))
+
+    @classmethod
     def get_courses_list(cls) -> list:
         """Return all courses as a list of dicts for the API."""
         df = cls.load_course_features()

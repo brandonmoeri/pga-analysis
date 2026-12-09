@@ -22,6 +22,8 @@ export default function Predictions() {
       <h1 className="text-4xl font-bold">Player Predictions</h1>
 
       <PredictionForm
+        player={selectedPlayer}
+        course={selectedCourse}
         onPlayerChange={setSelectedPlayer}
         onCourseChange={setSelectedCourse}
         onSubmit={handlePredict}
@@ -36,8 +38,8 @@ export default function Predictions() {
           <div className="font-mono text-gray-400 text-xs mb-4">{'='.repeat(50)}</div>
 
           <div className="font-mono text-sm text-gray-600 mb-6 space-y-1">
-            <p>Player:  <span className="text-gray-900 font-semibold">{selectedPlayer}</span></p>
-            <p>Course:  <span className="text-gray-900 font-semibold">{selectedCourse}</span></p>
+            <p>Player:  <span className="text-gray-900 font-semibold">{predictionApi.data.player_id}</span></p>
+            <p>Course:  <span className="text-gray-900 font-semibold">{predictionApi.data.course_id}</span></p>
             {predictionApi.data.fit_score != null && (
               <p>Fit Score: <span className="text-gray-900 font-semibold">{predictionApi.data.fit_score.toFixed(2)} strokes</span></p>
             )}

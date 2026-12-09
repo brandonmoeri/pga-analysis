@@ -114,8 +114,20 @@ export const getHealth = async () => {
   return response.data
 }
 
-export const getCourses = async () => {
+export interface Course {
+  id: string
+  name: string
+  par?: number
+  yards?: number
+}
+
+export const getCourses = async (): Promise<{ total_courses: number; courses: Course[] }> => {
   const response = await api.get('/data/courses')
+  return response.data
+}
+
+export const getPlayers = async (): Promise<{ total_players: number; players: string[] }> => {
+  const response = await api.get('/data/players')
   return response.data
 }
 
