@@ -14,6 +14,8 @@ interface Props {
   placeholder?: string
   loading?: boolean
   maxResults?: number
+  /** Empty the box after each choice, for adding items to a list one at a time. */
+  clearOnSelect?: boolean
 }
 
 const words = (s: string) =>
@@ -52,6 +54,7 @@ export default function SearchSelect({
   placeholder,
   loading = false,
   maxResults = 50,
+  clearOnSelect = false,
 }: Props) {
   const id = useId()
   const listRef = useRef<HTMLUListElement>(null)
@@ -92,8 +95,12 @@ export default function SearchSelect({
 
   const choose = (o: SearchOption) => {
     onChange(o.value)
-    setQuery(o.label)
-    setOpen(false)
+    if (clearOnSelect) {
+      setQuery('')
+    } else {
+      setQuery(o.label)
+      setOpen(false)
+    }
   }
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -114,7 +121,7 @@ export default function SearchSelect({
     }
   }
 
-  const showUnmatched = !open && !selected && query.trim() !== ''
+  const showUnmatched = !open && !selected && !clearOnSelect && query.trim() !== ''
 
   return (
     <div className="relative">
@@ -135,7 +142,7 @@ export default function SearchSelect({
         onChange={(e) => {
           setQuery(e.target.value)
           setOpen(true)
-          if (value) onChange('')
+          if (value && !clearOnSelect) onChange('')
         }}
         onFocus={(e) => {
           e.target.select()
