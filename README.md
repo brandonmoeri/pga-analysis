@@ -2,9 +2,9 @@
 
 Does a golfer's game suit a particular course, once you account for how well they are playing right now? This project tests that question on PGA Tour strokes-gained data from 2015 to 2022, and includes a FastAPI + React app built to serve the results.
 
-**The short answer:** recent form does most of the work. Course information may add a little, but one season of holdout data can't confirm it.
+**The short answer:** recent form does most of the work. Course information adds a small improvement that is only just distinguishable from zero on one season of holdout data.
 
-> **Project status:** the analysis runs end to end on real data. The app is an interface prototype: its API, dashboard and CLI are not connected to a trained model yet. See [App status](#app-status).
+> **Project status:** the analysis runs end to end on real data. The app is an interface prototype: the API validates requests and loads trained models, but its predictions, rankings and explanations are still placeholder values. See [App status](#app-status).
 
 ## Findings
 
@@ -13,21 +13,24 @@ The analysis lives in [notebooks/course_fit_analysis.py](notebooks/course_fit_an
 | Model | RMSE | MAE | R² | Within-event rank corr. |
 |-------|------|-----|----|-------------------------|
 | Baseline (training mean) | 1.860 | 1.450 | 0.000 | n/a |
-| XGBoost: form only | 1.773 | 1.384 | 0.091 | 0.314 |
-| XGBoost: form + course history | 1.769 | 1.381 | 0.094 | 0.324 |
-| XGBoost: all features | 1.758 | 1.377 | 0.106 | 0.331 |
-| LightGBM: all features | 1.760 | 1.379 | 0.104 | 0.334 |
+| XGBoost: form only | 1.774 | 1.385 | 0.089 | 0.308 |
+| XGBoost: form + course history | 1.769 | 1.381 | 0.095 | 0.320 |
+| XGBoost: all features | 1.759 | 1.378 | 0.105 | 0.334 |
+| LightGBM: all features | 1.760 | 1.378 | 0.104 | 0.333 |
 
-- **Form is the main signal.** It improves RMSE by 0.087 over the baseline and accounts for 61% of the SHAP attribution. `sg_total_last_10` is the strongest single feature.
-- **The course effect is small and unproven.** Adding course features improves RMSE by another 0.015, but the 95% event-level bootstrap interval is -0.002 to 0.031, which includes zero.
+- **Form is the main signal.** It improves RMSE by 0.085 over the baseline and accounts for 62% of the SHAP attribution. `sg_total_last_10` is the strongest single feature.
+- **The course effect is small.** Adding course features improves RMSE by another 0.015. The 95% event-level bootstrap interval is 0.001 to 0.029, so the gain is above zero, but only just.
 - **Low R² is expected.** A single tournament is mostly noise, so the within-event rank correlation is the more useful measure: about 0.33 between predicted and actual results.
 
-The course results are also limited by the data: 25 courses, 15 test events, and hand-curated course attributes.
+The course results are also limited by the data: 25 courses, 15 test events, and hand-curated course attributes. The notebook ends by ranking the current field at each course and listing each player's best and worst course fits.
+
+Figures are from the library versions pinned in `requirements.txt`. Other versions may shift the last decimal place.
 
 ## Method
 
 - **No label leakage:** rolling features apply `shift(1)` before the window, so an event never contributes to its own features.
 - **Time-based validation:** the test set is a full later season, not a random sample of rows.
+- **Uncertainty:** the course-feature gain is bootstrapped by resampling whole test events (2,000 resamples), since players in the same event share conditions.
 - **Features:** 10-event rolling strokes gained by category, 5-event form and momentum, prior results at the course, course attributes (length, fairway width, green size, rough, hazards, elevation, slope), and skill × course interactions.
 - **Course fit metric:** a player's prediction at a course minus their own average across all courses, which separates fit from overall ability.
 - **Interpretation:** SHAP values for global importance, grouped by feature family.
@@ -49,8 +52,6 @@ In VS Code you can also run it cell by cell using the `# %%` markers.
 
 ## Running the app
 
-The API reads `data/processed/*.csv` and `models/*.pkl`. Neither is committed, and the pipeline that generated them is no longer in the repo (it was last present in commit `2678e88~1`), so a fresh clone will have empty data endpoints.
-
 ```bash
 # Backend: http://localhost:8000 (interactive docs at /docs)
 pip install -r requirements.txt
@@ -66,31 +67,44 @@ npm run dev
 
 IDs use the dataset's formats: players look like `A. Ancer`, and courses look like `Muirfield Village Golf Club - Dublin, OH`.
 
+### Data and model files
+
+The API reads `data/processed/*.csv` (player stats, course features, tournament results) and `models/*.pkl` (a course fit model and three outcome models: made cut, top 10, win). Neither set is committed, and the pipeline that generated them is no longer in the repo (it was last present in commit `2678e88~1`). On a fresh clone the data endpoints return empty lists, `/api/health/models` reports each model as not found, and prediction requests return 503.
+
+Each model has a committed manifest, `models/<name>.meta.json`, recording its feature list, version, training library versions and the SHA-256 of the `.pkl`. At startup the loader rejects a model whose hash or feature list does not match its manifest, and logs a warning when installed library versions differ. The existing outcome models were trained with scikit-learn 1.8.0, so they load with version warnings under the pinned 1.5.2. Save new models with `save_model` in [backend/app/utils/model_loader.py](backend/app/utils/model_loader.py) so the manifest is written with them.
+
 ### Tests
 
 ```bash
-pip install pytest
+pip install -r requirements.txt
 pytest
 ```
 
-The 11 endpoint tests need the processed CSVs. They replace the prediction services with mocks, so they cover request handling and response shapes, not model output.
+There are 24 tests, and they run on a fresh clone using small fixture CSVs in `tests/fixtures/`:
+
+- `test_endpoints.py` (11): request validation and response shapes for the courses and prediction endpoints. Prediction services are mocked, so these do not check model output.
+- `test_data_service.py` (4): CSV caching and reloading, and the 503 response when data is missing.
+- `test_model_loader.py` (9): manifest checks, legacy models without manifests, and thread safety of the model cache.
 
 ## App status
+
+Behavior with the data and model files present:
 
 | Area | Current behavior |
 |------|------------------|
 | `GET /api/data/courses` | **Works:** served from the processed CSV |
-| `GET /api/health`, `/api/health/models` | **Works:** reports model load state |
-| `POST /api/predictions/player-outcome` | **Not working yet:** returns 500 because the outcome models don't load. The service behind it returns random placeholder values |
-| `POST /api/explanations/local` | **Not working yet:** returns 500 on its placeholder SHAP values |
-| `POST /api/rankings/tournament` | **Placeholder:** returns an empty ranking |
+| `GET /api/health`, `/api/health/models` | **Works:** reports model load state and each model's manifest |
+| `POST /api/predictions/player-outcome` | **Placeholder:** returns 404 for unknown player or course IDs, then random fit scores and probabilities (a different answer on every call) and fixed top features. Returns 500 if the models aren't loaded |
+| `POST /api/explanations/local` | **Placeholder:** fixed SHAP values |
 | `GET /api/explanations/feature-importance` | **Placeholder:** fixed values |
+| `POST /api/rankings/tournament` | **Placeholder:** ranks 150 mock players (`player_1` to `player_150`) by random fit scores. The body requires `tournament_name` and `courses` |
 | `GET /api/rankings/player/{id}/course-fits` | **Placeholder:** fixed values |
 | `GET /api/rankings/course/{id}/difficulty` | **Placeholder:** fixed values |
 | `GET /api/data/stats/player/{id}` | **Placeholder:** fixed values |
+| `GET /api/data/info` | **Partial:** player and course counts come from the CSVs; sources and coverage are fixed values |
 | `POST /api/data/update-stats` | **Placeholder:** reports success without fetching data |
 | `GET /api/predictions/historical/{id}` | **Not implemented:** returns an empty list |
-| WebSocket prediction stream | **Untested:** built on the placeholder services, at `/ws/predictions/tournament` |
+| WebSocket `/ws/predictions/tournament` | **Placeholder:** streams progress and batched predictions for mock players. Requires `tournament_name` and `courses` query parameters |
 | CLI (`cli.py`) | `info`, `api` and `update` run, with placeholder data. `predict`, `rank`, `explain` and `features` show no results because the CLI never loads the models |
 
 The React app has Dashboard, Predictions, Rankings and Explanations pages, and it inherits the behavior above.
@@ -105,11 +119,12 @@ pga-analysis/
 │   ├── main.py                  # FastAPI entry point
 │   ├── routers/                 # API routes
 │   ├── services/                # Prediction, ranking and data services
-│   ├── websockets/              # Ranking stream
-│   └── utils/model_loader.py    # Model cache
+│   ├── websockets/              # Prediction stream
+│   └── utils/model_loader.py    # Model cache and manifest checks
 ├── frontend/src/                # React + TypeScript dashboard
+├── models/                      # Model manifests (*.meta.json); .pkl files are not committed
 ├── data/raw/courses/            # Curated course characteristics
-├── tests/test_endpoints.py      # API tests
+├── tests/                       # API, data service and model loader tests, with fixtures
 ├── cli.py                       # Command-line interface
 └── docker-compose.yml           # Backend and frontend containers
 ```
@@ -122,7 +137,7 @@ pga-analysis/
 ## Tech stack
 
 - **Analysis:** pandas, scikit-learn, XGBoost, LightGBM, SHAP
-- **Backend:** FastAPI, Pydantic, WebSockets
+- **Backend:** FastAPI, Pydantic, WebSockets, joblib
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS
 
 ## Roadmap
@@ -132,7 +147,7 @@ pga-analysis/
 - [ ] Extend course coverage and test the course effect on more seasons
 - [ ] Add tests that exercise real model output
 - [ ] Add weather and betting odds comparisons
-- [ ] Finish deployment (`vercel.json` is in place, but `pyproject.toml` lacks the ML dependencies)
+- [ ] Finish deployment (`vercel.json` is in place, but `pyproject.toml` lacks the ML dependencies, including `joblib`, which the model loader imports)
 
 ## License
 
