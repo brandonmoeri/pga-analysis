@@ -74,6 +74,7 @@ async def predict_player_outcome(request: PredictionRequest):
                 top_10=outcome_result["top_10_probability"],
                 win=outcome_result["win_probability"]
             ),
+            in_field=outcome_result.get("in_field"),
             confidence=outcome_result["overall_confidence"],
             top_features=top_features,
             course_history=course_history,

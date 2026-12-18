@@ -48,9 +48,6 @@ class Settings(BaseSettings):
 
     # Model files
     course_fit_model_path: Path = models_path / "course_fit_model.pkl"
-    outcome_made_cut_model_path: Path = models_path / "outcome_made_cut.pkl"
-    outcome_top_10_model_path: Path = models_path / "outcome_top_10.pkl"
-    outcome_win_model_path: Path = models_path / "outcome_win.pkl"
 
     # WebSocket
     ws_max_connections: int = 100

@@ -12,7 +12,37 @@
       "ROC AUC": null
     },
     {
-      "model": "outcome_made_cut",
+      "model": "sim_made_cut",
+      "target": "made_cut",
+      "test rows": 1798,
+      "positive rate": 0.5873192436,
+      "metric": "Brier",
+      "score": 0.2187238256,
+      "baseline": 0.2433505523,
+      "ROC AUC": 0.6925271073
+    },
+    {
+      "model": "sim_top_10",
+      "target": "top_10",
+      "test rows": 1798,
+      "positive rate": 0.0928809789,
+      "metric": "Brier",
+      "score": 0.080329963,
+      "baseline": 0.0842621106,
+      "ROC AUC": 0.7151686816
+    },
+    {
+      "model": "sim_win",
+      "target": "win",
+      "test rows": 1798,
+      "positive rate": 0.0083426029,
+      "metric": "Brier",
+      "score": 0.0082291599,
+      "baseline": 0.0082730039,
+      "ROC AUC": 0.7637128435
+    },
+    {
+      "model": "classifier_made_cut",
       "target": "made_cut",
       "test rows": 1798,
       "positive rate": 0.5873192436,
@@ -22,7 +52,7 @@
       "ROC AUC": 0.6735149677
     },
     {
-      "model": "outcome_top_10",
+      "model": "classifier_top_10",
       "target": "top_10",
       "test rows": 1798,
       "positive rate": 0.0928809789,
@@ -32,7 +62,7 @@
       "ROC AUC": 0.7120314858
     },
     {
-      "model": "outcome_win",
+      "model": "classifier_win",
       "target": "win",
       "test rows": 1798,
       "positive rate": 0.0083426029,

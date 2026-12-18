@@ -135,12 +135,53 @@ def test_field_rows_score_with_the_trained_model(events, courses, small_xgb):
     assert np.isfinite(model.predict(field[ALL_FEATURES])).all()
 
 
-def test_made_cut_model_skips_no_cut_events(events, courses):
+def test_made_cut_is_scored_only_on_events_with_a_cut(events, courses):
     table = build_model_table(engineer(events), courses)
     table.loc[table["season"] == 2021, "no_cut"] = 1
 
-    _, _, rows_for = train_mod.MODEL_SPECS["outcome_made_cut"]
-    assert not (rows_for(table)["season"] == 2021).any()
+    for rows_for in (train_mod.CLASSIFIER_SPECS["classifier_made_cut"][2], train_mod.SIM_OUTCOMES["sim_made_cut"][1]):
+        assert not (rows_for(table)["season"] == 2021).any()
+
+
+SIM_PARAMS = {"tau": 0.8, "sigma": 3.0, "replacement_mu": -0.6}
+
+
+def test_simulated_history_fields_include_entrants_without_model_rows(events, courses):
+    engineered = engineer(events)
+    table = build_model_table(engineered, courses)
+    event = table["event"].max()
+    rows = table[table["event"] == event].iloc[:5]
+
+    (field,) = train_mod.event_fields(engineered, rows, np.zeros(len(rows)), mu_rep=-1.0)
+
+    entrants = engineered[engineered["event"] == event]
+    assert len(field["mu"]) == len(entrants)
+    assert list(field["mu"][:5]) == [0.0] * 5
+    assert (field["mu"][5:] == -1.0).all()
+    assert field["cut"] == entrants["made_cut"].sum()
+
+
+def test_evaluate_scores_the_simulation_and_the_classifiers(events, courses, small_xgb):
+    engineered = engineer(events)
+    table = build_model_table(engineered, courses)
+    train, test = split_by_season(table)
+
+    metrics = train_mod.evaluate(train, test, engineered, n_sims=500,
+                                 sim_params=SIM_PARAMS)
+
+    assert {"course_fit_model", *train_mod.SIM_OUTCOMES, *train_mod.CLASSIFIER_SPECS} == set(metrics.index)
+    assert (metrics["test rows"] == len(test)).all()
+
+
+def test_fit_sim_params_picks_from_the_grid(events, courses, small_xgb):
+    engineered = engineer(events)
+    table = build_model_table(engineered, courses)
+    grid = {"tau": [0.5, 1.0], "sigma": [2.0, 3.0]}
+
+    params = train_mod.fit_sim_params(table, engineered, grid=grid, n_sims=200)
+
+    assert params["tau"] in grid["tau"] and params["sigma"] in grid["sigma"]
+    assert np.isfinite(params["replacement_mu"])
 
 
 def test_serving_tables_score_every_player_at_every_course(events, courses, tmp_path, small_xgb):
@@ -148,10 +189,10 @@ def test_serving_tables_score_every_player_at_every_course(events, courses, tmp_
     table = build_model_table(engineered, courses)
     models = train_mod.fit_final(table)
     names = pd.DataFrame({"course_id": COURSE_IDS, "course_name": ["Course A Club", "Course B Club"]})
-    metrics = train_mod.evaluate(*split_by_season(table))
+    metrics = train_mod.evaluate(*split_by_season(table), engineered, sim_params=SIM_PARAMS, n_sims=500)
 
     paths = train_mod.write_serving_tables(
-        models, engineered, courses, tmp_path, course_names=names, metrics=metrics
+        models, engineered, courses, tmp_path, SIM_PARAMS, course_names=names, metrics=metrics, n_sims=2_000
     )
 
     scores = pd.read_csv(paths["field_scores"], dtype={"player_id": str})
@@ -168,6 +209,13 @@ def test_serving_tables_score_every_player_at_every_course(events, courses, tmp_
     assert np.isfinite(scores["fit_score"]).all()
     for col in ["make_cut_prob", "top_10_prob", "win_prob"]:
         assert scores[col].between(0, 1).all()
+    # Each course's field is its latest event's size (8 here), and its probabilities add up.
+    for _, course in scores.groupby("course_id"):
+        field = course[course["in_field"]]
+        assert len(field) == 8
+        assert field["win_prob"].sum() == pytest.approx(1)
+        assert (field["win_prob"] <= field["top_10_prob"]).all()
+        assert (field["top_10_prob"] <= field["make_cut_prob"]).all()
     assert set(ALL_FEATURES) <= set(scores.columns)
     # fit_rank orders each course's field by fit_score.
     for _, course in scores.groupby("course_id"):

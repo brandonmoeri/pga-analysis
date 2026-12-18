@@ -1,6 +1,6 @@
 """
 Outcome predictions (make cut, top-10, win), read from the scores
-`python -m pipeline.train` precomputes.
+`python -m pipeline.train` precomputes by simulating each course's event.
 """
 
 import json
@@ -16,7 +16,16 @@ logger = logging.getLogger(__name__)
 OUTCOME_CONFIDENCE = 0.65
 
 # model_metrics.json model name -> API name
-METRIC_NAMES = {"outcome_made_cut": "make_cut", "outcome_top_10": "top_10", "outcome_win": "win"}
+METRIC_NAMES = {"sim_made_cut": "make_cut", "sim_top_10": "top_10", "sim_win": "win"}
+
+
+def _in_field(value) -> Optional[bool]:
+    """The table's in_field flag, or None for tables built before it existed."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value.strip().lower() == "true"
+    return bool(value)
 
 
 class OutcomeService:
@@ -38,6 +47,7 @@ class OutcomeService:
             "make_cut_probability": float(row["make_cut_prob"]),
             "top_10_probability": float(row["top_10_prob"]),
             "win_probability": float(row["win_prob"]),
+            "in_field": _in_field(row.get("in_field")),
             "overall_confidence": OUTCOME_CONFIDENCE,
         }
 

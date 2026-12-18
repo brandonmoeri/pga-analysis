@@ -75,7 +75,7 @@ Players are identified by the Kaggle dataset's player key (`9478` is S. Scheffle
 
 ### Data and model files
 
-The API reads the tables in `data/processed/` and the models in `models/*.pkl` (a course fit model and three outcome models: made cut, top 10, win). Both are committed, so a fresh clone or a deploy serves predictions without training. `vercel.json` bundles them into the API function.
+The API reads the tables in `data/processed/` and the course fit model in `models/course_fit_model.pkl`. Both are committed, so a fresh clone or a deploy serves predictions without training. `vercel.json` bundles them into the API function.
 
 Rebuild both from the Kaggle CSV with:
 
@@ -83,7 +83,7 @@ Rebuild both from the Kaggle CSV with:
 python -m pipeline.train
 ```
 
-This uses the notebook's features ([pipeline/features.py](pipeline/features.py)) and model settings. It scores each model on the 2022 season, then refits on all seasons, like the notebook's final model, and writes `models/<name>.pkl` with a manifest, `models/<name>.meta.json`. The manifest records the feature list, version, training library versions and the SHA-256 of the `.pkl`. At startup the loader rejects a model whose hash or feature list does not match its manifest. It also rejects one trained with a newer minor version of scikit-learn, XGBoost or NumPy than is installed, before unpickling it, because loading a pickle into an older version of the library that made it is unsupported. Other version differences are logged as warnings. Train under the versions pinned in `requirements.txt` so the models load anywhere those pins are installed. Manifests are generated with the models and committed alongside them. After retraining, commit the new `.pkl` and `.meta.json` files together, along with the tables below.
+This uses the notebook's features ([pipeline/features.py](pipeline/features.py)) and model settings. It scores the model on the 2022 season, then refits on all seasons, like the notebook's final model, and writes `models/course_fit_model.pkl` with a manifest, `models/course_fit_model.meta.json`. It also writes `models/outcome_simulation.json`, the simulation settings described below. The manifest records the feature list, version, training library versions and the SHA-256 of the `.pkl`. At startup the loader rejects a model whose hash or feature list does not match its manifest. It also rejects one trained with a newer minor version of scikit-learn, XGBoost or NumPy than is installed, before unpickling it, because loading a pickle into an older version of the library that made it is unsupported. Other version differences are logged as warnings. Train under the versions pinned in `requirements.txt` so the models load anywhere those pins are installed. Manifests are generated with the models and committed alongside them. After retraining, commit the new `.pkl`, `.meta.json` and `outcome_simulation.json` together, along with the tables below.
 
 It then writes the tables the API serves from, to `data/processed/` (`--data-out` to change, `--skip-tables` to skip):
 
@@ -91,19 +91,27 @@ It then writes the tables the API serves from, to `data/processed/` (`--data-out
 |------|----------|
 | `players.csv` | One row per player active in the latest season with at least 20 prior events: `player_id`, `player_name` and 10-event form |
 | `courses.csv` | The 30 curated courses: `course_id`, `course_name` and characteristics |
-| `field_scores.csv` | Every player at every course (about 7,500 rows), scored by all four models, with the feature values behind each score |
+| `field_scores.csv` | Every player at every course (about 7,500 rows): fit score, simulated made-cut, top-10 and win probabilities, `in_field`, and the feature values behind the fit score |
 | `model_metrics.json` | The 2022 held-out scores below (not written with `--skip-eval`) |
 
 The API answers predictions and rankings by looking rows up in `field_scores.csv`, so no model runs on those requests. Explanations run XGBoost's built-in TreeSHAP on the stored feature row. The tables are reloaded when the files change, so retraining takes effect without restarting the API. Restart it to pick up new models.
 
+#### Outcome probabilities
+
+Made-cut, top-10 and win probabilities come from simulating each event 10,000 times ([pipeline/simulate.py](pipeline/simulate.py)), not from a model per outcome. Each player's strokes gained in a round is the course fit model's prediction plus two kinds of noise: one draw for the player's whole event (τ = 0.8) and one for each round (σ = 3.0). Rounds 1 and 2 decide the cut, rounds 3 and 4 the finish, and totals are rounded to whole strokes so players tie as they do in real events. τ and σ are chosen from a small grid by log loss on 2015-2021 events, using predictions from models that did not see each event's season.
+
+Because every probability comes from the same simulated finishes, they are consistent. Across a field, win probabilities sum to 1, made cuts to the cut size, and top 10s to about 11, because ties for 10th all count, as they do in the training target. For every player, P(win) ≤ P(top 10) ≤ P(made cut).
+
+Each course's field takes its size and cut from that course's latest event in the data. For example, Augusta National has 78 players and 49 made the cut, and East Lake has 30 players and no cut. Courses with no event in the data use 156 players and a cut of 65. The field is the active players with past starts at the course, then the rest by current form, up to that size. Players outside it (`in_field` is false) get probabilities as if they had replaced the field's weakest entrant. Probabilities sum to 1 over the players in the field only. Rankings list players from inside and outside it together, and each outsider's probability assumes they took someone's place, so summing a ranking's win probabilities can give more than 1. A ranking of a subset of the field can sum to less.
+
 | Model | Target | 2022 score | Baseline (training rate) | ROC AUC |
 |-------|--------|-----------|--------------------------|---------|
 | `course_fit_model` | `sg_total` | RMSE 1.759 | 1.860 | n/a |
-| `outcome_made_cut` | made the cut (events with a cut) | Brier 0.221 | 0.243 | 0.67 |
-| `outcome_top_10` | finished 10th or better, ties included | Brier 0.080 | 0.084 | 0.71 |
-| `outcome_win` | won | Brier 0.0083 | 0.0083 | 0.68 |
+| Simulation | made the cut (events with a cut) | Brier 0.219 | 0.243 | 0.69 |
+| Simulation | finished 10th or better, ties included | Brier 0.080 | 0.084 | 0.72 |
+| Simulation | won | Brier 0.0082 | 0.0083 | 0.76 |
 
-The win model ranks players better than chance but its probabilities are no better calibrated than the base rate: 15 of 1,798 test rows are winners. The three outcome models are fit independently, so a player's win probability is not guaranteed to be below their top-10 probability, and win probabilities across a field do not sum to one.
+The 2022 events are simulated with their real fields and cuts, using a course fit model and noise fitted only on earlier seasons. Entrants with too little history for the model are simulated at the average strokes gained of such players. For comparison, XGBoost classifiers trained on each outcome separately score Brier 0.221, 0.080 and 0.0083 (ROC AUC 0.67, 0.71 and 0.68). The simulation is as good or better on all three, and its win probabilities beat the base rate, which the win classifier's did not. Only 15 of 1,798 test rows are winners, so the win scores are noisy. `model_metrics.json` records both sets of scores.
 
 ### Tests
 
@@ -112,12 +120,13 @@ pip install -r requirements.txt
 pytest
 ```
 
-There are 53 tests, and they run on a fresh clone using small fixture tables in `tests/fixtures/` (a slice of the real output, 4 players at 2 courses) and synthetic data:
+There are 63 tests, and they run on a fresh clone using small fixture tables in `tests/fixtures/` (a slice of the real output, 4 players at 2 courses) and synthetic data:
 
-- `test_endpoints.py` (23): players, courses, predictions, rankings and explanations served from the fixture tables, including two players who share a name, and SHAP contributions that sum to the model's prediction.
+- `test_endpoints.py` (24): players, courses, predictions, rankings and explanations served from the fixture tables, including two players who share a name, whether a player is in the simulated field, and SHAP contributions that sum to the model's prediction.
 - `test_data_service.py` (8): CSV caching and reloading, numeric player IDs, and the 503 response when data is missing.
 - `test_model_loader.py` (15): manifest checks including library-version rejection (with `xgboost-cpu` counted as XGBoost), legacy models without manifests, and thread safety of the model cache.
-- `test_pipeline.py` (7): no leakage in form and course-history features, trained models load with the notebook's feature list, and the serving tables score every player at every course.
+- `test_pipeline.py` (10): no leakage in form and course-history features, the trained model loads with the notebook's feature list, historical events are simulated with their full fields, the simulation's noise is chosen from its grid, and the serving tables score every player at every course with probabilities that add up over each field.
+- `test_simulate.py` (6): the simulation's probabilities add up across a field and are ordered (win ≤ top 10 ≤ made cut), no-cut events, determinism, and probabilities for players outside the field.
 
 ## App status
 
