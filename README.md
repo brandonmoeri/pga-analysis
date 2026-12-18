@@ -1,5 +1,7 @@
 # PGA Course Fit Analysis
 
+[![CI](https://github.com/brandonmoeri/pga-analysis/actions/workflows/ci.yml/badge.svg)](https://github.com/brandonmoeri/pga-analysis/actions/workflows/ci.yml)
+
 Does a golfer's game suit a particular course, once you account for how well they are playing right now? This project tests that question on PGA Tour strokes-gained data from 2015 to 2022, and includes a FastAPI + React app built to serve the results.
 
 **The short answer:** recent form does most of the work. Course information adds a small improvement that is only just distinguishable from zero on one season of holdout data.
@@ -97,12 +99,12 @@ pip install -r requirements.txt
 pytest
 ```
 
-There are 36 tests, and they run on a fresh clone using small fixture CSVs in `tests/fixtures/` and synthetic data:
+There are 37 tests, and they run on a fresh clone using small fixture CSVs in `tests/fixtures/` and synthetic data:
 
 - `test_endpoints.py` (13): request validation and response shapes for the courses and prediction endpoints. Prediction services are mocked, so these do not check model output.
 - `test_data_service.py` (4): CSV caching and reloading, and the 503 response when data is missing.
 - `test_model_loader.py` (14): manifest checks including library-version rejection, legacy models without manifests, and thread safety of the model cache.
-- `test_pipeline.py` (5): no leakage in form and course-history features, and trained models load with the notebook's feature list.
+- `test_pipeline.py` (6): no leakage in form and course-history features, and trained models load with the notebook's feature list.
 
 ## App status
 
