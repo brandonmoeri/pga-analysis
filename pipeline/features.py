@@ -113,9 +113,16 @@ def add_form_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_history_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Add each player's record at the course from earlier visits. Expects player/date order."""
+    """
+    Add each player's record at the course from earlier visits. Expects player/date order.
+
+    Groups by ``course_id``, as ``build_field`` does, so a course whose Kaggle name
+    changes between seasons keeps one history. Uncurated courses fall back to the
+    Kaggle name; they never reach the model table.
+    """
     df = df.copy()
-    by_course = df.groupby(["player_key", "course"])
+    course_key = df["course_id"].fillna(df["course"])
+    by_course = df.groupby([df["player_key"], course_key])
     df["course_avg_sg"] = by_course["sg_total"].transform(lambda s: s.shift(1).expanding().mean())
     df["course_appearances"] = by_course.cumcount()
     return df

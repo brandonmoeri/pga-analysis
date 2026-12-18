@@ -80,6 +80,24 @@ def test_form_features_use_only_earlier_events(events):
     assert one.loc[12, "course_avg_sg"] == pytest.approx(earlier["sg_total"].mean())
 
 
+def test_course_history_follows_course_id_across_renames(events, courses):
+    # Course A's Kaggle name changes partway through; history must not reset.
+    renamed = events.copy()
+    later = (renamed["course_id"] == "Course A") & (renamed["season"] >= 2021)
+    renamed.loc[later, "course"] = "Course A (renamed) - Somewhere"
+
+    trained = engineer(renamed)
+    one = trained[trained["player_key"] == 0]
+    at_a = one[one["course_id"] == "Course A"]
+    assert at_a["course_appearances"].tolist() == list(range(len(at_a)))
+
+    # The serving row agrees with what training would compute for the next visit.
+    field = build_field(trained, courses, ["Course A"], season=2022, min_events=5)
+    row = field[field["player_key"] == 0].iloc[0]
+    assert row["course_appearances"] == len(at_a)
+    assert row["course_avg_sg"] == pytest.approx(at_a["sg_total"].mean())
+
+
 def test_model_table_has_every_feature_and_target(events, courses):
     table = build_model_table(engineer(events), courses)
 
