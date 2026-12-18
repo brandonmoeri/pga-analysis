@@ -1,126 +1,95 @@
 """
-Tournament ranking service.
+Tournament rankings, from the course fit scores `python -m pipeline.train` precomputes.
 """
 
 import logging
-from typing import Optional, Dict, List
-from backend.app.services.course_fit import CourseFitService
+from typing import Dict, List, Optional
+
+import pandas as pd
+
+from backend.app.services.data import DataService
 
 logger = logging.getLogger(__name__)
 
 
 class RankingService:
     """Handle tournament rankings."""
-    
+
     @classmethod
     def rank_players_for_course(
         cls,
         course_id: str,
         player_ids: Optional[List[str]] = None,
-        top_n: int = 50
-    ) -> Optional[Dict]:
+        top_n: int = 50,
+    ) -> Dict:
         """
-        Rank players for a specific course.
-        
+        Rank players at a course by fit score, best first.
+
         Args:
             course_id: Course identifier
-            player_ids: List of player IDs to rank (if None, use all)
-            top_n: Number of top players to return
-        
-        Returns:
-            Dictionary with ranking results
+            player_ids: Players to rank (default: everyone scored at the course)
+            top_n: Number of players to return
+
+        Raises DataUnavailableError if the scores aren't built.
         """
-        try:
-            if player_ids is None:
-                player_ids = [f"player_{i}" for i in range(1, 151)]  # Mock data
-            
-            # Score every player first, then sort by fit (higher is better)
-            # so ranks reflect performance rather than input order.
-            scored = []
-            for player_id in player_ids:
-                fit_result = CourseFitService.predict_player_course_fit(player_id, course_id)
-                if fit_result:
-                    scored.append({
-                        "player_id": player_id,
-                        "fit_score": fit_result["fit_score"],
-                        "confidence": fit_result["confidence"]
-                    })
+        field = DataService.get_course_field(course_id)
+        if player_ids is not None:
+            field = field[field["player_id"].isin([str(p) for p in player_ids])]
 
-            scored.sort(key=lambda x: x["fit_score"], reverse=True)
-            rankings = [
-                {"rank": rank, **item}
-                for rank, item in enumerate(scored[:top_n], 1)
-            ]
-
-            return {
-                "course_id": course_id,
-                "total_ranked": len(rankings),
-                "rankings": rankings,
-                "method": "course_fit_model"
+        rankings = [
+            {
+                "rank": rank,
+                "player_id": row.player_id,
+                "player_name": row.player_name,
+                "fit_score": float(row.fit_score),
+                "win_probability": float(row.win_prob),
             }
-        except Exception as e:
-            logger.error(f"Error ranking players: {e}")
-            return None
-    
+            for rank, row in enumerate(field.head(top_n).itertuples(index=False), 1)
+        ]
+        return {
+            "course_id": course_id,
+            "total_ranked": len(rankings),
+            "rankings": rankings,
+            "method": "course_fit_model",
+        }
+
     @classmethod
-    def aggregate_tournament_ranking(
-        cls,
-        tournament_name: str,
-        courses: List[str],
-        top_n: int = 50
-    ) -> Optional[Dict]:
+    def aggregate_tournament_ranking(cls, tournament_name: str, courses: List[str], top_n: int = 50) -> Dict:
         """
-        Aggregate rankings across multiple tournament courses.
-        
-        Args:
-            tournament_name: Tournament identifier
-            courses: List of course IDs
-            top_n: Number of top players in aggregate
-        
-        Returns:
-            Dictionary with aggregate ranking
+        Rank players by their mean fit score across a tournament's courses.
+
+        Every scored player counts, not only each course's top ``top_n``, so a
+        player who just misses the cut-off at one course isn't dropped.
+        Raises DataUnavailableError if the scores aren't built.
         """
-        try:
-            course_rankings = {}
-            player_scores = {}
-            
-            # Get rankings for each course
-            for course_id in courses:
-                ranking = cls.rank_players_for_course(course_id, top_n=top_n)
-                if ranking:
-                    course_rankings[course_id] = ranking
-                    
-                    # Aggregate scores
-                    for item in ranking["rankings"]:
-                        player_id = item["player_id"]
-                        if player_id not in player_scores:
-                            player_scores[player_id] = []
-                        player_scores[player_id].append(item["fit_score"])
-            
-            # Calculate average scores
-            aggregate = []
-            for rank, (player_id, scores) in enumerate(
-                sorted(
-                    player_scores.items(),
-                    key=lambda x: sum(x[1]) / len(x[1]),
-                    reverse=True
-                )[:top_n],
-                1
-            ):
-                avg_score = sum(scores) / len(scores)
-                aggregate.append({
-                    "rank": rank,
-                    "player_id": player_id,
-                    "average_fit_score": float(avg_score),
-                    "courses_analyzed": len(scores)
-                })
-            
-            return {
-                "tournament": tournament_name,
-                "courses_analyzed": len(course_rankings),
-                "aggregate_ranking": aggregate,
-                "aggregation_method": "mean_fit_score"
+        fields = [DataService.get_course_field(c) for c in courses]
+        fields = [f for f in fields if len(f)]
+        if not fields:
+            return {"tournament": tournament_name, "courses_analyzed": 0, "aggregate_ranking": [],
+                    "aggregation_method": "mean_fit_score"}
+
+        combined = (
+            pd.concat(fields)
+            .groupby(["player_id", "player_name"], as_index=False)
+            .agg(average_fit_score=("fit_score", "mean"), win_probability=("win_prob", "mean"),
+                 courses_analyzed=("course_id", "nunique"))
+            .sort_values(["average_fit_score", "player_id"], ascending=[False, True])
+            .head(top_n)
+        )
+        aggregate = [
+            {
+                "rank": rank,
+                "player_id": row.player_id,
+                "player_name": row.player_name,
+                "average_fit_score": float(row.average_fit_score),
+                "win_probability": float(row.win_probability),
+                "courses_analyzed": int(row.courses_analyzed),
             }
-        except Exception as e:
-            logger.error(f"Error aggregating tournament ranking: {e}")
-            return None
+            for rank, row in enumerate(combined.itertuples(index=False), 1)
+        ]
+        return {
+            "tournament": tournament_name,
+            "courses_analyzed": len(fields),
+            "aggregate_ranking": aggregate,
+            "aggregation_method": "mean_fit_score",
+        }

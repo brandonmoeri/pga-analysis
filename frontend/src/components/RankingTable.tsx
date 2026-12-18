@@ -1,8 +1,10 @@
 interface Player {
   rank: number
   player_id: string
-  average_fit_score: number
-  courses_analyzed: number
+  player_name?: string
+  fit_score: number
+  win_probability: number
+  courses_analyzed?: number
 }
 
 interface Props {
@@ -20,13 +22,13 @@ export default function RankingTable({ players }: Props) {
               <th className="px-5 py-3 text-left font-semibold w-20">Pos</th>
               <th className="px-5 py-3 text-left font-semibold">Player</th>
               <th className="px-5 py-3 text-right font-semibold">Fit score</th>
-              <th className="px-5 py-3 text-right font-semibold">Courses</th>
+              <th className="px-5 py-3 text-right font-semibold">Win</th>
             </tr>
           </thead>
           <tbody>
             {players.map((player) => (
               <tr
-                key={player.rank}
+                key={player.player_id}
                 className="border-t border-sand/70 odd:bg-paper even:bg-cream/50 hover:bg-sand/40 transition"
               >
                 <td className="px-5 py-3">
@@ -38,16 +40,18 @@ export default function RankingTable({ players }: Props) {
                     {player.rank}
                   </span>
                 </td>
-                <td className="px-5 py-3 font-medium">{player.player_id}</td>
+                <td className="px-5 py-3 font-medium">{player.player_name ?? player.player_id}</td>
                 <td
                   className={`px-5 py-3 text-right tabular-nums font-semibold ${
-                    player.average_fit_score >= 0 ? 'text-fairway' : 'text-flag'
+                    player.fit_score >= 0 ? 'text-fairway' : 'text-flag'
                   }`}
                 >
-                  {player.average_fit_score >= 0 ? '+' : ''}
-                  {player.average_fit_score.toFixed(2)}
+                  {player.fit_score >= 0 ? '+' : ''}
+                  {player.fit_score.toFixed(2)}
                 </td>
-                <td className="px-5 py-3 text-right tabular-nums text-pine/60">{player.courses_analyzed}</td>
+                <td className="px-5 py-3 text-right tabular-nums text-pine/60">
+                  {(player.win_probability * 100).toFixed(1)}%
+                </td>
               </tr>
             ))}
           </tbody>

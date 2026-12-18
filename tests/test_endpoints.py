@@ -1,90 +1,109 @@
 """
-End-to-end tests for /api/data/courses and /api/predictions/player-outcome endpoints.
+End-to-end tests for the data, prediction, ranking and explanation endpoints,
+reading the fixture tables in tests/fixtures/processed/ (a slice of what
+`python -m pipeline.train` writes).
 Run with: pytest tests/test_endpoints.py -v
 """
 
+import numpy as np
+import pandas as pd
 import pytest
-from unittest.mock import patch
+import xgboost as xgb
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
+from backend.app.services.data import DataService
+from backend.app.utils.model_loader import ModelCache, save_model
+from pipeline.features import ALL_FEATURES
+from tests.conftest import FIXTURES_DIR
 
 client = TestClient(app)
 
-# Valid IDs that exist in the fixture CSVs (tests/fixtures/processed/)
-VALID_PLAYER = "A. Ancer"
-VALID_COURSE = "Muirfield Village Golf Club - Dublin, OH"
+# IDs in the fixture CSVs. Two different players share the name "T. Lee".
+VALID_PLAYER = "9478"          # S. Scheffler
+NO_HISTORY_PLAYER = "9261"     # A. Ancer, never played Augusta in the fixture
+SAME_NAME_PLAYERS = ("4848", "9131")
+VALID_COURSE = "Augusta National"
+OTHER_COURSE = "TPC Sawgrass"
 
-MOCK_OUTCOME = {
-    "player_id": VALID_PLAYER,
-    "course_id": VALID_COURSE,
-    "make_cut_probability": 0.72,
-    "top_10_probability": 0.18,
-    "win_probability": 0.04,
-    "overall_confidence": 0.65,
-}
+SCORES = pd.read_csv(FIXTURES_DIR / "processed" / "field_scores.csv", dtype={"player_id": str})
 
-MOCK_FIT = {
-    "player_id": VALID_PLAYER,
-    "course_id": VALID_COURSE,
-    "fit_score": 0.45,
-    "confidence": 0.72,
-    "interpretation": "Higher is better",
-}
+
+def fixture_row(player_id: str, course_id: str) -> pd.Series:
+    return SCORES[(SCORES.player_id == player_id) & (SCORES.course_id == course_id)].iloc[0]
+
+
+@pytest.fixture(autouse=True)
+def fresh_caches():
+    DataService.clear_cache()
+    ModelCache.clear()
+    yield
+    DataService.clear_cache()
+    ModelCache.clear()
+
+
+@pytest.fixture
+def course_fit_model(tmp_path):
+    """A small course fit model on ALL_FEATURES, loaded as the API loads it."""
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame(rng.normal(size=(200, len(ALL_FEATURES))), columns=ALL_FEATURES)
+    model = xgb.XGBRegressor(n_estimators=10, max_depth=2).fit(X, X["sg_total_last_10"] + rng.normal(size=200))
+    save_model(model, tmp_path / "course_fit.pkl", ALL_FEATURES, "test")
+    ModelCache.load_models({"course_fit": tmp_path / "course_fit.pkl"})
+    return model
+
+
+def predict(player_id: str, course_id: str):
+    return client.post("/api/predictions/player-outcome", json={"player_id": player_id, "course_id": course_id})
 
 
 # ---------------------------------------------------------------------------
 # /api/data/courses
 # ---------------------------------------------------------------------------
 
-def test_get_courses_returns_200():
-    response = client.get("/api/data/courses")
-    assert response.status_code == 200
-
-
 def test_get_courses_shape():
     response = client.get("/api/data/courses")
+    assert response.status_code == 200
     data = response.json()
-    assert "courses" in data
-    assert "total_courses" in data
-    assert isinstance(data["courses"], list)
-    assert data["total_courses"] == len(data["courses"])
-
-
-def test_get_courses_nonempty():
-    response = client.get("/api/data/courses")
-    data = response.json()
-    assert len(data["courses"]) > 0
-
-
-def test_get_courses_entry_fields():
-    response = client.get("/api/data/courses")
-    first = response.json()["courses"][0]
-    assert "id" in first
-    assert "name" in first
+    assert data["total_courses"] == len(data["courses"]) == 2
+    augusta = next(c for c in data["courses"] if c["id"] == VALID_COURSE)
+    assert augusta["name"] == "Augusta National Golf Club"
+    assert augusta["par"] == 72
 
 
 # ---------------------------------------------------------------------------
 # /api/data/players
 # ---------------------------------------------------------------------------
 
-def test_get_players_shape():
+def test_get_players_returns_ids_and_names():
     response = client.get("/api/data/players")
     assert response.status_code == 200
     data = response.json()
-    assert data["total_players"] == len(data["players"])
-    assert VALID_PLAYER in data["players"]
-    assert all(isinstance(p, str) for p in data["players"])
+    assert data["total_players"] == len(data["players"]) == 4
+    assert {"id": VALID_PLAYER, "name": "S. Scheffler"} in data["players"]
+
+
+def test_players_with_the_same_name_keep_separate_ids():
+    players = client.get("/api/data/players").json()["players"]
+    lees = [p["id"] for p in players if p["name"] == "T. Lee"]
+    assert sorted(lees) == sorted(SAME_NAME_PLAYERS)
 
 
 def test_get_players_sorted_by_surname():
     players = client.get("/api/data/players").json()["players"]
-    surnames = [p.split(" ", 1)[-1].lower() for p in players]
+    surnames = [p["name"].split(" ", 1)[-1].lower() for p in players]
     assert surnames == sorted(surnames)
 
 
+def test_player_stats_come_from_the_players_table():
+    data = client.get(f"/api/data/stats/player/{VALID_PLAYER}").json()
+    assert data["name"] == "S. Scheffler"
+    assert data["statistics"]["sg_total_last_10"] == pytest.approx(2.019)
+    assert client.get("/api/data/stats/player/nobody").status_code == 404
+
+
 # ---------------------------------------------------------------------------
-# /api/predictions/player-outcome — validation
+# /api/predictions/player-outcome
 # ---------------------------------------------------------------------------
 
 def test_predict_missing_course_field_returns_422():
@@ -98,74 +117,132 @@ def test_predict_missing_player_field_returns_422():
 
 
 def test_predict_unknown_player_returns_404():
-    response = client.post(
-        "/api/predictions/player-outcome",
-        json={"player_id": "ghost_player_xyz", "course_id": VALID_COURSE},
-    )
+    response = predict("ghost_player_xyz", VALID_COURSE)
     assert response.status_code == 404
     # main.py's custom exception handler returns {"error": ..., "timestamp": ...}
     assert "not found" in response.json()["error"].lower()
 
 
+def test_predict_by_name_is_not_an_id():
+    assert predict("S. Scheffler", VALID_COURSE).status_code == 404
+
+
 def test_predict_unknown_course_returns_404():
-    response = client.post(
-        "/api/predictions/player-outcome",
-        json={"player_id": VALID_PLAYER, "course_id": "fake_course_xyz"},
-    )
+    response = predict(VALID_PLAYER, "fake_course_xyz")
     assert response.status_code == 404
     assert "not found" in response.json()["error"].lower()
 
 
-# ---------------------------------------------------------------------------
-# /api/predictions/player-outcome — success path (services mocked)
-# ---------------------------------------------------------------------------
-
-def test_predict_valid_inputs_returns_200():
-    with patch(
-        "backend.app.routers.predictions.OutcomeService.predict_player_outcomes",
-        return_value=MOCK_OUTCOME,
-    ), patch(
-        "backend.app.routers.predictions.CourseFitService.predict_player_course_fit",
-        return_value=MOCK_FIT,
-    ):
-        response = client.post(
-            "/api/predictions/player-outcome",
-            json={"player_id": VALID_PLAYER, "course_id": VALID_COURSE},
-        )
+def test_predict_returns_the_precomputed_scores():
+    response = predict(VALID_PLAYER, VALID_COURSE)
     assert response.status_code == 200
-
-
-def test_predict_response_contains_probabilities():
-    with patch(
-        "backend.app.routers.predictions.OutcomeService.predict_player_outcomes",
-        return_value=MOCK_OUTCOME,
-    ), patch(
-        "backend.app.routers.predictions.CourseFitService.predict_player_course_fit",
-        return_value=MOCK_FIT,
-    ):
-        data = client.post(
-            "/api/predictions/player-outcome",
-            json={"player_id": VALID_PLAYER, "course_id": VALID_COURSE},
-        ).json()
-
-    probs = data["outcome_probabilities"]
-    assert 0 <= probs["make_cut"] <= 1
-    assert 0 <= probs["top_10"] <= 1
-    assert 0 <= probs["win"] <= 1
-
-
-def test_predict_response_echoes_ids():
-    with patch(
-        "backend.app.routers.predictions.OutcomeService.predict_player_outcomes",
-        return_value=MOCK_OUTCOME,
-    ), patch(
-        "backend.app.routers.predictions.CourseFitService.predict_player_course_fit",
-        return_value=MOCK_FIT,
-    ):
-        data = client.post(
-            "/api/predictions/player-outcome",
-            json={"player_id": VALID_PLAYER, "course_id": VALID_COURSE},
-        ).json()
+    data = response.json()
+    row = fixture_row(VALID_PLAYER, VALID_COURSE)
 
     assert data["player_id"] == VALID_PLAYER
+    assert data["player_name"] == "S. Scheffler"
     assert data["course_id"] == VALID_COURSE
+    assert data["fit_score"] == pytest.approx(row.fit_score)
+    assert data["outcome_probabilities"] == pytest.approx(
+        {"make_cut": row.make_cut_prob, "top_10": row.top_10_prob, "win": row.win_prob}
+    )
+    assert data["course_history"] == {"sg_avg": pytest.approx(row.course_avg_sg), "appearances": 1}
+
+
+def test_predict_is_deterministic():
+    first, second = predict(VALID_PLAYER, VALID_COURSE).json(), predict(VALID_PLAYER, VALID_COURSE).json()
+    first.pop("timestamp"), second.pop("timestamp")
+    assert first == second
+
+
+def test_same_name_players_get_their_own_predictions():
+    a, b = (predict(pid, VALID_COURSE).json() for pid in SAME_NAME_PLAYERS)
+    assert a["player_name"] == b["player_name"] == "T. Lee"
+    assert a["fit_score"] != b["fit_score"]
+
+
+def test_predict_without_course_history():
+    data = predict(NO_HISTORY_PLAYER, VALID_COURSE).json()
+    assert data["course_history"] is None
+
+
+def test_predict_top_features_need_the_model(course_fit_model):
+    features = predict(VALID_PLAYER, VALID_COURSE).json()["top_features"]
+    assert 0 < len(features) <= 5
+    assert {f["feature"] for f in features} <= set(ALL_FEATURES)
+
+
+# ---------------------------------------------------------------------------
+# /api/rankings
+# ---------------------------------------------------------------------------
+
+def rank(courses, top_n=50):
+    return client.post("/api/rankings/tournament", json={"tournament_name": "t", "courses": courses, "top_n": top_n})
+
+
+def test_course_ranking_sorted_by_fit():
+    data = rank([VALID_COURSE]).json()
+    fits = [r["fit_score"] for r in data["rankings"]]
+    assert len(fits) == 4
+    assert fits == sorted(fits, reverse=True)
+    assert [r["rank"] for r in data["rankings"]] == [1, 2, 3, 4]
+    assert all(r["player_name"] for r in data["rankings"])
+
+
+def test_aggregate_ranking_averages_across_courses():
+    data = rank([VALID_COURSE, OTHER_COURSE], top_n=2).json()
+    mean_fit = SCORES.groupby("player_id")["fit_score"].mean().sort_values(ascending=False)
+    assert [r["player_id"] for r in data["aggregate_ranking"]] == list(mean_fit.index[:2])
+    assert data["aggregate_ranking"][0]["fit_score"] == pytest.approx(mean_fit.iloc[0])
+
+
+def test_ranking_unknown_course_returns_404():
+    assert rank(["fake_course_xyz"]).status_code == 404
+
+
+def test_player_course_fits():
+    data = client.get(f"/api/rankings/player/{VALID_PLAYER}/course-fits").json()
+    assert data["courses_analyzed"] == 2
+    by_course = {c["course_id"]: c for c in data["course_fits"]}
+    row = fixture_row(VALID_PLAYER, OTHER_COURSE)
+    assert by_course[OTHER_COURSE]["fit_score"] == pytest.approx(row.fit_score)
+    assert by_course[OTHER_COURSE]["ranking"] == row.fit_rank
+    assert client.get("/api/rankings/player/nobody/course-fits").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# /api/explanations
+# ---------------------------------------------------------------------------
+
+def explain(player_id=VALID_PLAYER, course_id=VALID_COURSE, top_n=50):
+    return client.post("/api/explanations/local", json={"player_id": player_id, "course_id": course_id, "top_n": top_n})
+
+
+def test_explanation_contributions_sum_to_the_prediction(course_fit_model):
+    response = explain()
+    assert response.status_code == 200
+    local = response.json()["local_explanation"]
+
+    row = fixture_row(VALID_PLAYER, VALID_COURSE)
+    X = pd.DataFrame([row[ALL_FEATURES].astype(float)], columns=ALL_FEATURES)
+    expected = float(course_fit_model.predict(X)[0])
+    total = local["base_value"] + sum(f["shap_value"] for f in local["top_features"])
+    assert total == pytest.approx(expected, abs=1e-4)
+    assert local["prediction"] == pytest.approx(expected, abs=1e-4)
+    # Largest contributions first.
+    sizes = [f["importance"] for f in local["top_features"]]
+    assert sizes == sorted(sizes, reverse=True)
+
+
+def test_explanation_unknown_player_returns_404(course_fit_model):
+    assert explain(player_id="nobody").status_code == 404
+
+
+def test_explanation_without_model_returns_503():
+    assert explain().status_code == 503
+
+
+def test_global_feature_importance_uses_feature_names(course_fit_model):
+    features = client.get("/api/explanations/feature-importance?top_n=5").json()
+    assert len(features) == 5
+    assert {f["feature"] for f in features} <= set(ALL_FEATURES)

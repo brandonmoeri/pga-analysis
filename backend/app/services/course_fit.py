@@ -1,68 +1,55 @@
 """
-Course fit prediction service using the trained model.
+Course fit predictions, read from the scores `python -m pipeline.train` precomputes.
 """
 
 import logging
+from typing import Dict, List, Optional
+
 import numpy as np
-import pandas as pd
-from typing import Optional, Dict, List
+
+from backend.app.services.data import DataService
 from backend.app.utils.model_loader import ModelCache
 
 logger = logging.getLogger(__name__)
+
+# Placeholder: the API reports a confidence, but none is defined for these models yet.
+FIT_CONFIDENCE = 0.72
+
 
 class CourseFitService:
     """Handle course fit predictions."""
 
     @classmethod
-    def predict_player_course_fit(cls, player_id: int, course_id: int) -> Optional[float]:
+    def predict_player_course_fit(cls, player_id: str, course_id: str) -> Optional[Dict]:
         """
-        Predict player-course fit score.
-
-        Args:
-            player_id: Player identifier
-            course_id: Course identifier
-        
-        Returns:
-            Dictionary with prediction and confidence
+        Predicted strokes gained for a player at a course, or None if the player
+        isn't scored there. Raises DataUnavailableError if the scores aren't built.
         """
-        try:
-            model = ModelCache.get_model("course_fit")
-            if model is None:
-                logger.warning("Course fit model not loaded")
-                return None
-            
-            # In production, construct feature vector from player_id and course_id
-            # For now, return mock prediction
-            fit_score = np.random.normal(0, 0.85) # Mean 0, std dev ~0.85 strokes
-
-            return {
-                "player_id": player_id,
-                "course_id": course_id,
-                "fit_score": float(fit_score),
-                "confidence": 0.72, # Average R^2 from training
-                "interpretation": "Higher is better" if fit_score > 0 else "Lower than average"
-            }
-        except Exception as e:
-            logger.error(f"Error predicting course fit: {e}")
+        row = DataService.get_score(player_id, course_id)
+        if row is None:
             return None
-        
+        fit_score = float(row["fit_score"])
+        return {
+            "player_id": str(player_id),
+            "player_name": row["player_name"],
+            "course_id": course_id,
+            "fit_score": fit_score,
+            "confidence": FIT_CONFIDENCE,
+            "interpretation": "Higher is better" if fit_score > 0 else "Lower than average",
+        }
+
     @classmethod
     def get_feature_importance(cls, top_n: int = 15) -> Optional[List[Dict]]:
-        """Get top contributing features."""
-        try:
-            model = ModelCache.get_model("course_fit")
-            if model is None or not hasattr(model, 'feature_importances_'):
-                logger.warning("Cannot extract feature importance")
-                return None
-            
-            importances = model.feature_importances_
-            top_indices = np.argsort(importances)[-top_n:][::-1]
-
-            features = [
-                {"rank": i+1, "feature": f"feature_{idx}", "importance": float(importances[idx])}
-                for i, idx in enumerate(top_indices)
-            ]
-            return features
-        except Exception as e:
-            logger.error(f"Error getting feature importance: {e}")
+        """The course fit model's top features by gain, with their names."""
+        model = ModelCache.get_model("course_fit")
+        names = ModelCache.get_feature_names("course_fit")
+        if model is None or names is None or not hasattr(model, "feature_importances_"):
+            logger.warning("Cannot extract feature importance")
             return None
+
+        importances = np.asarray(model.feature_importances_, dtype=float)
+        top = np.argsort(importances)[::-1][:top_n]
+        return [
+            {"rank": rank, "feature": names[idx], "importance": float(importances[idx])}
+            for rank, idx in enumerate(top, 1)
+        ]

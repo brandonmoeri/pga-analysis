@@ -13,6 +13,7 @@ from backend.app.models import RankingStreamMessage, PredictionUpdate, RankingUp
 from backend.app.services.ranking import RankingService
 from backend.app.services.outcomes import OutcomeService
 from backend.app.services.course_fit import CourseFitService
+from backend.app.services.data import DataService
 
 logger = logging.getLogger(__name__)
 
@@ -95,8 +96,7 @@ class RankingStreamService:
         manager.set_streaming(stream_id, True)
 
         try:
-            # Get all player IDs (in production, query database)
-            player_ids = [f"player_{i}" for i in range(1, 201)]
+            player_ids = DataService.get_field_player_ids(courses)
             all_rankings = []
 
             total_batches = (len(player_ids) + BATCH_SIZE - 1) // BATCH_SIZE
@@ -260,8 +260,7 @@ class PredictionStreamService:
         manager.set_streaming(stream_id, True)
         
         try:
-            # Get all player IDs
-            player_ids = [f"player_{i}" for i in range(1, 201)]
+            player_ids = DataService.get_field_player_ids(courses)
             all_predictions = []
             
             total_batches = (len(player_ids) + BATCH_SIZE - 1) // BATCH_SIZE

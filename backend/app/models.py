@@ -48,8 +48,8 @@ class PredictionRequest(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "player_id": "scheffler_scottie",
-                "course_id": "augusta_national"
+                "player_id": "9478",
+                "course_id": "Augusta National"
             }
         }
     )
@@ -68,6 +68,7 @@ class CourseHistory(BaseModel):
 class PredictionResponse(BaseModel):
     """Response with prediction results and explanations."""
     player_id: str
+    player_name: Optional[str] = None
     course_id: str
     fit_score: Optional[float] = Field(None, description="Course fit score (strokes)")
     outcome_probabilities: OutcomeProbabilities
@@ -89,7 +90,7 @@ class RankingRequest(BaseModel):
         json_schema_extra={
             "example": {
                 "tournament_name": "masters_2024",
-                "courses": ["augusta_national"],
+                "courses": ["Augusta National"],
                 "aggregation_method": "average",
                 "top_n": 100
             }
