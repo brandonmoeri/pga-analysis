@@ -1,0 +1,124 @@
+"""Tests for the shared feature code and the training pipeline, on small synthetic data."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import pipeline.train as train_mod
+from backend.app.utils.model_loader import ModelCache
+from pipeline.features import (
+    ALL_FEATURES,
+    COURSE_FEATURES,
+    SG_COLS,
+    build_field,
+    build_model_table,
+    engineer,
+)
+
+COURSE_IDS = ["Course A", "Course B"]
+
+
+@pytest.fixture
+def courses():
+    rng = np.random.default_rng(0)
+    return pd.DataFrame({"course_id": COURSE_IDS, **{c: rng.uniform(1, 100, 2) for c in COURSE_FEATURES}})
+
+
+@pytest.fixture
+def events():
+    """8 players x 24 events over three seasons, alternating between two courses."""
+    rng = np.random.default_rng(1)
+    rows = []
+    for player in range(8):
+        for i in range(24):
+            event = i
+            course = COURSE_IDS[i % 2]
+            pos = float(rng.integers(1, 70))
+            rows.append({
+                "player_key": player,
+                "player": f"P. Player{player}",
+                "event": event,
+                "course": f"{course} - Somewhere",
+                "course_id": course,
+                "date": pd.Timestamp("2020-01-06") + pd.Timedelta(weeks=6 * i),
+                "season": 2020 + i // 8,
+                "made_cut": int(pos <= 50),
+                "pos": pos if pos <= 50 else np.nan,
+                "no_cut": 0,
+                **{c: rng.normal() for c in SG_COLS},
+            })
+    df = pd.DataFrame(rows)
+    # Guarantee at least one winner per event so every classifier sees both classes.
+    df.loc[df.groupby("event").head(1).index, ["pos", "made_cut"]] = [1.0, 1]
+    return df.sort_values(["player_key", "date"]).reset_index(drop=True)
+
+
+@pytest.fixture
+def small_xgb(monkeypatch):
+    monkeypatch.setattr(train_mod, "XGB_PARAMS", {**train_mod.XGB_PARAMS, "n_estimators": 5})
+
+
+@pytest.fixture(autouse=True)
+def clean_cache():
+    ModelCache.clear()
+    yield
+    ModelCache.clear()
+
+
+def test_form_features_use_only_earlier_events(events):
+    out = engineer(events)
+    one = out[out["player_key"] == 0].reset_index(drop=True)
+
+    # First events have too little history.
+    assert one.loc[:4, "sg_total_last_10"].isna().all()
+    # Row 12 averages rows 2-11, never itself.
+    assert one.loc[12, "sg_total_last_10"] == pytest.approx(one.loc[2:11, "sg_total"].mean())
+    # Course history only counts earlier visits to the same course.
+    same_course = one[one["course"] == one.loc[12, "course"]]
+    earlier = same_course[same_course.index < 12]
+    assert one.loc[12, "course_appearances"] == len(earlier)
+    assert one.loc[12, "course_avg_sg"] == pytest.approx(earlier["sg_total"].mean())
+
+
+def test_model_table_has_every_feature_and_target(events, courses):
+    table = build_model_table(engineer(events), courses)
+
+    assert set(ALL_FEATURES) <= set(table.columns)
+    assert (table["prior_events"] >= 5).all()
+    assert table["win"].sum() == (table["pos"] == 1).sum()
+    assert ((table["top_10"] == 1) <= (table["made_cut"] == 1)).all()
+
+
+def test_trained_models_load_with_the_notebook_feature_list(events, courses, tmp_path, small_xgb):
+    table = build_model_table(engineer(events), courses)
+    train_mod.save_all(train_mod.fit_final(table), tmp_path, "test-v1")
+
+    names = list(train_mod.MODEL_SPECS)
+    loaded = ModelCache.load_models({n: tmp_path / f"{n}.pkl" for n in names})
+
+    assert loaded == {n: True for n in names}
+    for name in names:
+        assert ModelCache.get_feature_names(name) == ALL_FEATURES
+        assert ModelCache.get_metadata(name).model_version == "test-v1"
+
+
+def test_field_rows_score_with_the_trained_model(events, courses, small_xgb):
+    engineered = engineer(events)
+    model = train_mod.fit_final(build_model_table(engineered, courses))["course_fit_model"]
+
+    field = build_field(engineered, courses, COURSE_IDS, season=2022, min_events=5)
+
+    assert len(field) == 8 * len(COURSE_IDS)
+    assert field[ALL_FEATURES].notna().all().all()
+    # Form going into the next event includes the player's latest result.
+    last = engineered[engineered["player_key"] == 0].tail(10)["sg_total"].mean()
+    assert field.loc[field["player_key"] == 0, "sg_total_last_10"].iloc[0] == pytest.approx(last)
+    assert np.isfinite(model.predict(field[ALL_FEATURES])).all()
+
+
+def test_made_cut_model_skips_no_cut_events(events, courses):
+    table = build_model_table(engineer(events), courses)
+    table.loc[table["season"] == 2021, "no_cut"] = 1
+
+    _, _, rows_for = train_mod.MODEL_SPECS["outcome_made_cut"]
+    assert not (rows_for(table)["season"] == 2021).any()

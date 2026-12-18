@@ -15,9 +15,11 @@ recording what the model expects and how it was built:
     }
 
 When a manifest is present the loader refuses a model whose file hash or
-feature list disagrees with it, and warns when the installed library versions
-differ from the ones it was trained with. Use ``save_model`` to write both
-files together; models without a manifest still load, with a warning.
+feature list disagrees with it, or which was trained with a newer minor version
+of scikit-learn, XGBoost or NumPy than is installed (unpickling into an older
+version is unsupported). Other version differences are logged as warnings.
+Use ``save_model`` to write both files together; models without a manifest
+still load, with a warning.
 """
 
 import hashlib
@@ -37,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 MANIFEST_VERSION = 1
 TRACKED_LIBRARIES = ("scikit-learn", "xgboost", "numpy", "joblib")
+# Libraries whose objects live inside the pickle: a model from a newer version is refused.
+PICKLED_LIBRARIES = ("scikit-learn", "xgboost", "numpy")
 
 
 class ModelValidationError(Exception):
@@ -146,8 +150,35 @@ def _read_manifest(model_path: Path) -> Optional[ModelMetadata]:
     )
 
 
-def _minor(version: Optional[str]) -> Optional[str]:
-    return ".".join(version.split(".")[:2]) if version else None
+def _minor(version: Optional[str]) -> Optional[tuple[int, ...]]:
+    """(major, minor) as integers, so 1.10 sorts after 1.9. None if unparseable."""
+    if not version:
+        return None
+    try:
+        return tuple(int("".join(ch for ch in part if ch.isdigit()) or 0) for part in version.split(".")[:2])
+    except ValueError:
+        return None
+
+
+def _check_library_versions(name: str, meta: ModelMetadata) -> None:
+    """
+    Refuse a model whose pickled objects come from a newer minor version of their
+    library than the one installed: unpickling into an older scikit-learn,
+    XGBoost or NumPy is unsupported and can fail or silently misbehave.
+    Any other difference is logged as a warning.
+    """
+    installed = current_library_versions()
+    for lib, trained in meta.library_versions.items():
+        running = installed.get(lib)
+        t, r = _minor(trained), _minor(running)
+        if t is None or r is None or t == r:
+            continue
+        if lib in PICKLED_LIBRARIES and r < t:
+            raise ModelValidationError(
+                f"{name}: trained with {lib} {trained}, but {running} is installed; "
+                f"retrain with `python -m pipeline.train` or install {lib} {trained}"
+            )
+        logger.warning(f"{name}: trained with {lib} {trained}, running {running}")
 
 
 def _load_one(name: str, model_path: Path) -> tuple[Any, Optional[ModelMetadata]]:
@@ -157,21 +188,18 @@ def _load_one(name: str, model_path: Path) -> tuple[Any, Optional[ModelMetadata]
         actual = _sha256(model_path)
         if actual != meta.sha256:
             raise ModelValidationError(f"{name}: file hash does not match manifest (file replaced without updating manifest?)")
+        # Before unpickling: loading the file is itself the unsafe step.
+        _check_library_versions(name, meta)
     else:
-        logger.warning(f"{name}: no manifest at {manifest_path_for(model_path).name}; feature list and version are unverified")
+        logger.warning(f"{name}: no manifest at {manifest_path_for(model_path).name}; feature list and versions are unverified")
 
-    # joblib.load reads both plain pickles and joblib dumps (the outcome models are the latter).
+    # joblib.load reads both plain pickles and joblib dumps.
     model = joblib.load(model_path)
 
     if meta is not None:
         own = _model_feature_names(model)
         if own is not None and own != meta.feature_names:
             raise ModelValidationError(f"{name}: model's feature names do not match manifest")
-
-        installed = current_library_versions()
-        for lib, trained in meta.library_versions.items():
-            if trained and installed.get(lib) and _minor(trained) != _minor(installed[lib]):
-                logger.warning(f"{name}: trained with {lib} {trained}, running {installed[lib]}")
 
     return model, meta
 
