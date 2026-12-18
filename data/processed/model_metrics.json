@@ -1,0 +1,45 @@
+{
+  "test_season": 2022,
+  "models": [
+    {
+      "model": "course_fit_model",
+      "target": "sg_total",
+      "test rows": 1798,
+      "positive rate": null,
+      "metric": "RMSE",
+      "score": 1.7589629217,
+      "baseline": 1.859653056,
+      "ROC AUC": null
+    },
+    {
+      "model": "outcome_made_cut",
+      "target": "made_cut",
+      "test rows": 1798,
+      "positive rate": 0.5873192436,
+      "metric": "Brier",
+      "score": 0.2213521212,
+      "baseline": 0.2433505523,
+      "ROC AUC": 0.6735149677
+    },
+    {
+      "model": "outcome_top_10",
+      "target": "top_10",
+      "test rows": 1798,
+      "positive rate": 0.0928809789,
+      "metric": "Brier",
+      "score": 0.0802541483,
+      "baseline": 0.0842621106,
+      "ROC AUC": 0.7120314858
+    },
+    {
+      "model": "outcome_win",
+      "target": "win",
+      "test rows": 1798,
+      "positive rate": 0.0083426029,
+      "metric": "Brier",
+      "score": 0.0083031396,
+      "baseline": 0.0082730039,
+      "ROC AUC": 0.6797158347
+    }
+  ]
+}

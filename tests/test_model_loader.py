@@ -126,6 +126,29 @@ def test_newer_joblib_only_warns(tmp_path, caplog):
     assert "trained with joblib 999.0.0" in caplog.text
 
 
+def test_xgboost_cpu_distribution_counts_as_xgboost(tmp_path, monkeypatch):
+    # On Linux the deploy installs xgboost-cpu, which provides the same xgboost module.
+    from backend.app.utils import model_loader
+
+    real_version = model_loader.importlib_metadata.version
+
+    def version(dist):
+        if dist == "xgboost":
+            raise model_loader.importlib_metadata.PackageNotFoundError(dist)
+        if dist == "xgboost-cpu":
+            return "2.1.3"
+        return real_version(dist)
+
+    monkeypatch.setattr(model_loader.importlib_metadata, "version", version)
+    assert model_loader.current_library_versions()["xgboost"] == "2.1.3"
+
+    # So the newer-version guard still applies to it.
+    path = tmp_path / "m.pkl"
+    joblib.dump(ExplodesOnLoad(), path)
+    write_manifest(path, FEATURES, "v1", library_versions={"xgboost": "99.0.0"})
+    assert ModelCache.load_models({"m": path}) == {"m": False}
+
+
 def test_minor_versions_compare_numerically():
     from backend.app.utils.model_loader import _minor
 

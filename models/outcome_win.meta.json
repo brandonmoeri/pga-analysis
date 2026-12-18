@@ -1,0 +1,39 @@
+{
+  "manifest_version": 1,
+  "model_version": "20261218-xgb",
+  "feature_names": [
+    "sg_total_last_10",
+    "sg_ott_last_10",
+    "sg_app_last_10",
+    "sg_arg_last_10",
+    "sg_putt_last_10",
+    "sg_total_last_5",
+    "sg_total_momentum",
+    "prior_events",
+    "course_avg_sg",
+    "course_appearances",
+    "yardage",
+    "par",
+    "fairway_width_avg",
+    "green_size_avg",
+    "rough_severity",
+    "hazard_count",
+    "elevation_change",
+    "slope_rating",
+    "course_rating",
+    "ott_x_length",
+    "ott_x_tight_fairways",
+    "app_x_small_greens",
+    "arg_x_rough",
+    "putt_x_small_greens"
+  ],
+  "sha256": "cc1e02d4f059a2a27adc2da04ff6cf5650ef32975fba021b8340244b4b57dbea",
+  "created_at": "2026-12-18T11:38:09",
+  "library_versions": {
+    "python": "3.11.9",
+    "scikit-learn": "1.5.2",
+    "xgboost": "2.1.3",
+    "numpy": "2.1.3",
+    "joblib": "1.5.3"
+  }
+}
