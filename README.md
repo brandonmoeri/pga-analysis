@@ -50,6 +50,8 @@ python notebooks/course_fit_analysis.py
 
 In VS Code you can also run it cell by cell using the `# %%` markers.
 
+The notebook's data loading and feature engineering live in [pipeline/features.py](pipeline/features.py), shared with the training script below, so the models the API loads use the same features as the results above.
+
 ## Running the app
 
 ```bash
@@ -69,9 +71,24 @@ IDs use the dataset's formats: players look like `A. Ancer`, and courses look li
 
 ### Data and model files
 
-The API reads `data/processed/*.csv` (player stats, course features, tournament results) and `models/*.pkl` (a course fit model and three outcome models: made cut, top 10, win). Neither set is committed, and the pipeline that generated them is no longer in the repo (it was last present in commit `2678e88~1`). On a fresh clone the data endpoints return empty lists, `/api/health/models` reports each model as not found, and prediction requests return 503.
+The API reads `data/processed/*.csv` (player stats, course features, tournament results) and `models/*.pkl` (a course fit model and three outcome models: made cut, top 10, win). Neither set is committed. On a fresh clone the data endpoints return empty lists, `/api/health/models` reports each model as not found, and prediction requests return 503.
 
-Each model has a committed manifest, `models/<name>.meta.json`, recording its feature list, version, training library versions and the SHA-256 of the `.pkl`. At startup the loader rejects a model whose hash or feature list does not match its manifest, and logs a warning when installed library versions differ. The existing outcome models were trained with scikit-learn 1.8.0, so they load with version warnings under the pinned 1.5.2. Save new models with `save_model` in [backend/app/utils/model_loader.py](backend/app/utils/model_loader.py) so the manifest is written with them.
+Build the models from the Kaggle CSV with:
+
+```bash
+python -m pipeline.train
+```
+
+This uses the notebook's features ([pipeline/features.py](pipeline/features.py)) and model settings. It scores each model on the 2022 season, then refits on all seasons, like the notebook's final model, and writes `models/<name>.pkl` with a manifest, `models/<name>.meta.json`. The manifest records the feature list, version, training library versions and the SHA-256 of the `.pkl`. At startup the loader rejects a model whose hash or feature list does not match its manifest. It also rejects one trained with a newer minor version of scikit-learn, XGBoost or NumPy than is installed, before unpickling it, because loading a pickle into an older version of the library that made it is unsupported. Other version differences are logged as warnings. Train under the versions pinned in `requirements.txt` so the models load anywhere those pins are installed. Manifests are generated with the models and are not committed.
+
+| Model | Target | 2022 score | Baseline (training rate) | ROC AUC |
+|-------|--------|-----------|--------------------------|---------|
+| `course_fit_model` | `sg_total` | RMSE 1.759 | 1.860 | n/a |
+| `outcome_made_cut` | made the cut (events with a cut) | Brier 0.221 | 0.243 | 0.67 |
+| `outcome_top_10` | finished 10th or better, ties included | Brier 0.080 | 0.084 | 0.71 |
+| `outcome_win` | won | Brier 0.0083 | 0.0083 | 0.68 |
+
+The win model ranks players better than chance but its probabilities are no better calibrated than the base rate: 15 of 1,798 test rows are winners. The API does not call these models yet; see [App status](#app-status).
 
 ### Tests
 
@@ -80,11 +97,12 @@ pip install -r requirements.txt
 pytest
 ```
 
-There are 24 tests, and they run on a fresh clone using small fixture CSVs in `tests/fixtures/`:
+There are 36 tests, and they run on a fresh clone using small fixture CSVs in `tests/fixtures/` and synthetic data:
 
-- `test_endpoints.py` (11): request validation and response shapes for the courses and prediction endpoints. Prediction services are mocked, so these do not check model output.
+- `test_endpoints.py` (13): request validation and response shapes for the courses and prediction endpoints. Prediction services are mocked, so these do not check model output.
 - `test_data_service.py` (4): CSV caching and reloading, and the 503 response when data is missing.
-- `test_model_loader.py` (9): manifest checks, legacy models without manifests, and thread safety of the model cache.
+- `test_model_loader.py` (14): manifest checks including library-version rejection, legacy models without manifests, and thread safety of the model cache.
+- `test_pipeline.py` (5): no leakage in form and course-history features, and trained models load with the notebook's feature list.
 
 ## App status
 
@@ -115,7 +133,10 @@ The React app has Dashboard, Predictions, Rankings and Explanations pages, and i
 ```
 pga-analysis/
 ├── notebooks/
-│   └── course_fit_analysis.py   # The analysis: features, models, SHAP, rankings
+│   └── course_fit_analysis.py   # The analysis: models, SHAP, rankings
+├── pipeline/
+│   ├── features.py              # Data loading and features, shared by notebook and training
+│   └── train.py                 # Trains and saves the models the API loads
 ├── backend/app/
 │   ├── main.py                  # FastAPI entry point
 │   ├── routers/                 # API routes
@@ -123,9 +144,9 @@ pga-analysis/
 │   ├── websockets/              # Prediction stream
 │   └── utils/model_loader.py    # Model cache and manifest checks
 ├── frontend/src/                # React + TypeScript dashboard
-├── models/                      # Model manifests (*.meta.json); .pkl files are not committed
+├── models/                      # Output of pipeline.train (not committed)
 ├── data/raw/courses/            # Curated course characteristics
-├── tests/                       # API, data service and model loader tests, with fixtures
+├── tests/                       # API, data service, model loader and pipeline tests
 ├── cli.py                       # Command-line interface
 └── docker-compose.yml           # Backend and frontend containers
 ```
@@ -144,7 +165,8 @@ pga-analysis/
 ## Roadmap
 
 - [ ] Serve the notebook's model through the API in place of the placeholder services
-- [ ] Add a repeatable pipeline to build the data files and models
+- [x] Train the API's models from the notebook's features (`python -m pipeline.train`)
+- [ ] Add a repeatable pipeline to build the processed data files
 - [ ] Extend course coverage and test the course effect on more seasons
 - [ ] Add tests that exercise real model output
 - [ ] Add weather and betting odds comparisons

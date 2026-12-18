@@ -62,6 +62,7 @@ data/**/*.json
 models/*.pkl
 models/*.joblib
 models/*.h5
+models/*.meta.json
 
 # Jupyter
 .ipynb_checkpoints/

@@ -98,6 +98,42 @@ def test_warns_on_library_version_drift(tmp_path, caplog):
     assert "trained with scikit-learn 0.1.0" in caplog.text
 
 
+class ExplodesOnLoad:
+    def __reduce__(self):
+        return (_explode, ())
+
+
+def _explode():
+    raise AssertionError("model was unpickled")
+
+
+@pytest.mark.parametrize("lib", ["scikit-learn", "xgboost", "numpy"])
+def test_rejects_model_from_newer_pickled_library_before_unpickling(tmp_path, lib):
+    path = tmp_path / "m.pkl"
+    joblib.dump(ExplodesOnLoad(), path)
+    write_manifest(path, FEATURES, "v1", library_versions={lib: "999.0.0"})
+
+    assert ModelCache.load_models({"m": path}) == {"m": False}
+    assert ModelCache.get_status()["details"]["m"]["error"] == "failed validation"
+
+
+def test_newer_joblib_only_warns(tmp_path, caplog):
+    path = tmp_path / "m.pkl"
+    joblib.dump(FakeModel(FEATURES), path)
+    write_manifest(path, FEATURES, "v1", library_versions={"joblib": "999.0.0"})
+
+    assert ModelCache.load_models({"m": path}) == {"m": True}
+    assert "trained with joblib 999.0.0" in caplog.text
+
+
+def test_minor_versions_compare_numerically():
+    from backend.app.utils.model_loader import _minor
+
+    assert _minor("1.10.0") > _minor("1.9.2")
+    assert _minor("1.5.2") == _minor("1.5.0rc1")
+    assert _minor(None) is None
+
+
 def test_reload_is_atomic_for_readers(tmp_path):
     paths = {}
     for i in range(20):
