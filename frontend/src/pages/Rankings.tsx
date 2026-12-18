@@ -3,6 +3,7 @@ import { useApi } from '../hooks/useApi'
 import { useLookupOptions } from '../hooks/useLookupOptions'
 import { getTournamentRankings } from '../services/api'
 import PageHeader from '../components/PageHeader'
+import DemoBanner from '../components/DemoBanner'
 import RankingTable from '../components/RankingTable'
 import SearchSelect from '../components/SearchSelect'
 
@@ -37,6 +38,10 @@ export default function Rankings() {
         title="Leaderboard"
         subtitle="Rank the field by how well each player's game fits the courses in play."
       />
+
+      <DemoBanner>
+        The leaderboard uses a placeholder field (player_1 to player_150) with randomly generated fit scores.
+      </DemoBanner>
 
       <div className="card">
         {options.error && <p className="text-sm text-flag mb-4">{options.error}</p>}

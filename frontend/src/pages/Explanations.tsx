@@ -3,6 +3,7 @@ import { useApi } from '../hooks/useApi'
 import { getExplanation, getFeatureImportance } from '../services/api'
 import SearchSelect from '../components/SearchSelect'
 import PageHeader from '../components/PageHeader'
+import DemoBanner from '../components/DemoBanner'
 import FeatureImportance from '../components/FeatureImportance'
 import { useLookupOptions } from '../hooks/useLookupOptions'
 
@@ -35,6 +36,10 @@ export default function Explanations() {
         title="Read the model"
         subtitle="See which stats push a prediction up or down for one player, and what matters most across the tour."
       />
+
+      <DemoBanner>
+        Feature contributions and importance on this page are placeholder values.
+      </DemoBanner>
 
       {/* Local Explanation */}
       <section className="space-y-4">

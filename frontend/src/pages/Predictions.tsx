@@ -4,6 +4,7 @@ import { predictPlayerOutcome } from '../services/api'
 import PredictionForm from '../components/PredictionForm'
 import ProbabilityBar from '../components/ProbabilityBar'
 import PageHeader from '../components/PageHeader'
+import DemoBanner from '../components/DemoBanner'
 
 function Tile({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
   return (
@@ -39,6 +40,10 @@ export default function Predictions() {
         title="Predictions"
         subtitle="Pick a player and a course to see how well their game fits and how likely they are to contend."
       />
+
+      <DemoBanner>
+        Probabilities and fit scores on this page are randomly generated and change every time you click Predict.
+      </DemoBanner>
 
       <PredictionForm
         player={selectedPlayer}
