@@ -17,7 +17,7 @@ from backend.app.models import (
 from backend.app.services.outcomes import OutcomeService
 from backend.app.services.course_fit import CourseFitService
 from backend.app.services.data import DataService, DataUnavailableError
-from backend.app.services.features import FeatureService
+from backend.app.services.explanations import ExplanationService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/predictions", tags=["predictions"])
@@ -41,35 +41,32 @@ async def predict_player_outcome(request: PredictionRequest):
         if not DataService.course_exists(request.course_id):
             raise HTTPException(status_code=404, detail=f"Course '{request.course_id}' not found")
 
-        # Get course fit score
-        fit_result = CourseFitService.predict_player_course_fit(
-            request.player_id,
-            request.course_id
-        )
-
-        # Get outcome probabilities
-        outcome_result = OutcomeService.predict_player_outcomes(
-            request.player_id,
-            request.course_id
-        )
-
+        fit_result = CourseFitService.predict_player_course_fit(request.player_id, request.course_id)
+        outcome_result = OutcomeService.predict_player_outcomes(request.player_id, request.course_id)
         if not outcome_result:
+            # Both IDs exist, but the player has no scores at this course.
             raise HTTPException(
-                status_code=500,
-                detail="Could not generate prediction"
+                status_code=404,
+                detail=f"No prediction for player '{request.player_id}' at course '{request.course_id}'",
             )
 
-        # Get course history features
-        features = FeatureService.create_player_course_features(request.player_id, request.course_id)
+        row = DataService.get_score(request.player_id, request.course_id) or {}
         course_history = None
-        if features:
+        if row.get("course_appearances") and row.get("course_avg_sg") is not None:
             course_history = CourseHistory(
-                sg_avg=features["course_avg_sg"],
-                appearances=features["rounds_at_course"],
+                sg_avg=row["course_avg_sg"],
+                appearances=int(row["course_appearances"]),
             )
+
+        explanation = ExplanationService.get_local_explanation(request.player_id, request.course_id, top_n=5)
+        top_features = [
+            {"feature": f["feature"], "importance": abs(f["shap_value"]), "value": f["feature_value"]}
+            for f in (explanation or {}).get("top_features", [])
+        ]
 
         return PredictionResponse(
             player_id=request.player_id,
+            player_name=row.get("player_name"),
             course_id=request.course_id,
             fit_score=fit_result["fit_score"] if fit_result else None,
             outcome_probabilities=OutcomeProbabilities(
@@ -78,18 +75,7 @@ async def predict_player_outcome(request: PredictionRequest):
                 win=outcome_result["win_probability"]
             ),
             confidence=outcome_result["overall_confidence"],
-            top_features=[
-                {
-                    "feature": "sg_total_last_10",
-                    "importance": 0.28,
-                    "value": 0.45
-                },
-                {
-                    "feature": "course_avg_sg",
-                    "importance": 0.18,
-                    "value": 0.12
-                },
-            ],
+            top_features=top_features,
             course_history=course_history,
             timestamp=datetime.now()
         )

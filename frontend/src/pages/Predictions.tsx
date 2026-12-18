@@ -4,7 +4,6 @@ import { predictPlayerOutcome } from '../services/api'
 import PredictionForm from '../components/PredictionForm'
 import ProbabilityBar from '../components/ProbabilityBar'
 import PageHeader from '../components/PageHeader'
-import DemoBanner from '../components/DemoBanner'
 
 function Tile({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
   return (
@@ -41,10 +40,6 @@ export default function Predictions() {
         subtitle="Pick a player and a course to see how well their game fits and how likely they are to contend."
       />
 
-      <DemoBanner>
-        Probabilities and fit scores on this page are randomly generated and change every time you click Predict.
-      </DemoBanner>
-
       <PredictionForm
         player={selectedPlayer}
         course={selectedCourse}
@@ -60,7 +55,7 @@ export default function Predictions() {
           <div className="bg-pine text-cream px-6 py-5 flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="eyebrow text-gold-light">Player outcome prediction</p>
-              <h2 className="text-3xl font-semibold mt-1">{data.player_id}</h2>
+              <h2 className="text-3xl font-semibold mt-1">{data.player_name ?? data.player_id}</h2>
               <p className="text-cream/60 text-sm mt-0.5">at {data.course_id}</p>
             </div>
             <div className="text-right">

@@ -8,7 +8,7 @@ from datetime import datetime
 import logging
 
 from backend.app.models import ErrorResponse
-from backend.app.services.data import DataService
+from backend.app.services.data import DataService, DataUnavailableError
 from backend.app.services.scraper import ScraperService
 
 logger = logging.getLogger(__name__)
@@ -44,28 +44,30 @@ async def update_player_stats():
 @router.get(
     "/stats/player/{player_id}",
     summary="Get player statistics",
-    description="Get current statistics for a specific player",
-    responses=INTERNAL_ERROR_RESPONSES,
+    description="Get a player's recent form (strokes gained over their last 10 events)",
+    responses={
+        **INTERNAL_ERROR_RESPONSES,
+        404: {"model": ErrorResponse, "description": "Player not found"},
+        503: {"model": ErrorResponse, "description": "Data is temporarily unavailable"},
+    },
 )
 async def get_player_stats(player_id: str):
-    """Get player statistics."""
+    """A player's recent form, from the players table the training pipeline writes."""
     try:
+        player = DataService.get_player(player_id)
+        if player is None:
+            raise HTTPException(status_code=404, detail=f"Player '{player_id}' not found")
         return {
-            "player_id": player_id,
-            "name": f"Player {player_id}",
-            "statistics": {
-                "sg_total": 1.45,
-                "sg_ott": 0.25,
-                "sg_app": 0.45,
-                "sg_arg": -0.05,
-                "sg_putt": 0.80,
-                "rounds_played": 28,
-                "cuts_made": 24,
-                "top_10_finishes": 8,
-                "wins": 2
-            },
-            "last_updated": datetime.now().isoformat()
+            "player_id": player["player_id"],
+            "name": player["player_name"],
+            "statistics": {k: v for k, v in player.items() if k not in ("player_id", "player_name")},
+            "last_updated": DataService.last_modified("players.csv"),
         }
+    except HTTPException:
+        raise
+    except DataUnavailableError as e:
+        logger.exception(f"Cannot read player stats: {e}")
+        raise HTTPException(status_code=503, detail="Data is temporarily unavailable")
     except Exception as e:
         logger.exception(f"Error getting player stats: {e}")
         raise HTTPException(status_code=500, detail=INTERNAL_SERVER_ERROR)
@@ -74,11 +76,11 @@ async def get_player_stats(player_id: str):
 @router.get(
     "/players",
     summary="List available players",
-    description="Get the player IDs that predictions can be requested for",
+    description="Get the players that predictions can be requested for, as {id, name}",
     responses=INTERNAL_ERROR_RESPONSES,
 )
 async def get_players():
-    """Get list of available player IDs."""
+    """Get list of available players."""
     try:
         players = DataService.get_players_list()
         return {

@@ -6,7 +6,7 @@ Does a golfer's game suit a particular course, once you account for how well the
 
 **The short answer:** recent form does most of the work. Course information adds a small improvement that is only just distinguishable from zero on one season of holdout data.
 
-> **Project status:** the analysis runs end to end on real data. The app is an interface prototype: the API validates requests and loads trained models, but its predictions, rankings and explanations are still placeholder values. See [App status](#app-status).
+> **Project status:** the analysis runs end to end on real data, and the app serves the trained models' predictions, rankings and SHAP explanations for every active player at every curated course. A few secondary endpoints still return placeholder values. See [App status](#app-status).
 
 ## Findings
 
@@ -69,19 +69,30 @@ npm run dev
 
 `docker compose up` is also configured, serving the frontend on port 3000 and the API on port 8000. The compose file does not mount `models/`.
 
-IDs use the dataset's formats: players look like `A. Ancer`, and courses look like `Muirfield Village Golf Club - Dublin, OH`. The Predictions and Explanations pages pick both from searchable dropdowns, so typing `Scottie Scheffler` or `Augusta` finds `S. Scheffler` or `Augusta National Golf Club - Augusta, GA`.
+Players are identified by the Kaggle dataset's player key (`9478` is S. Scheffler), because names aren't unique: the dataset has two `C. Thompson`s and two `T. Lee`s. Courses use the `course_id` from `course_characteristics.csv`, such as `Augusta National`. `GET /api/data/players` returns `{id, name}` pairs, and the Predictions, Rankings and Explanations pages pick players and courses from searchable dropdowns by name.
 
 ### Data and model files
 
-The API reads `data/processed/*.csv` (player stats, course features, tournament results) and `models/*.pkl` (a course fit model and three outcome models: made cut, top 10, win). Neither set is committed. On a fresh clone the data endpoints return empty lists, `/api/health/models` reports each model as not found, and prediction requests return 503.
+The API reads the tables in `data/processed/` and the models in `models/*.pkl` (a course fit model and three outcome models: made cut, top 10, win). Neither set is committed. On a fresh clone the data endpoints return empty lists, `/api/health/models` reports each model as not found, and prediction requests return 503.
 
-Build the models from the Kaggle CSV with:
+Build both from the Kaggle CSV with:
 
 ```bash
 python -m pipeline.train
 ```
 
 This uses the notebook's features ([pipeline/features.py](pipeline/features.py)) and model settings. It scores each model on the 2022 season, then refits on all seasons, like the notebook's final model, and writes `models/<name>.pkl` with a manifest, `models/<name>.meta.json`. The manifest records the feature list, version, training library versions and the SHA-256 of the `.pkl`. At startup the loader rejects a model whose hash or feature list does not match its manifest. It also rejects one trained with a newer minor version of scikit-learn, XGBoost or NumPy than is installed, before unpickling it, because loading a pickle into an older version of the library that made it is unsupported. Other version differences are logged as warnings. Train under the versions pinned in `requirements.txt` so the models load anywhere those pins are installed. Manifests are generated with the models and are not committed.
+
+It then writes the tables the API serves from, to `data/processed/` (`--data-out` to change, `--skip-tables` to skip):
+
+| File | Contents |
+|------|----------|
+| `players.csv` | One row per player active in the latest season with at least 20 prior events: `player_id`, `player_name` and 10-event form |
+| `courses.csv` | The 30 curated courses: `course_id`, `course_name` and characteristics |
+| `field_scores.csv` | Every player at every course (about 7,500 rows), scored by all four models, with the feature values behind each score |
+| `model_metrics.json` | The 2022 held-out scores below (not written with `--skip-eval`) |
+
+The API answers predictions and rankings by looking rows up in `field_scores.csv`, so no model runs on those requests. Explanations run XGBoost's built-in TreeSHAP on the stored feature row. The tables are reloaded when the files change, so retraining takes effect without restarting the API. Restart it to pick up new models.
 
 | Model | Target | 2022 score | Baseline (training rate) | ROC AUC |
 |-------|--------|-----------|--------------------------|---------|
@@ -90,7 +101,7 @@ This uses the notebook's features ([pipeline/features.py](pipeline/features.py))
 | `outcome_top_10` | finished 10th or better, ties included | Brier 0.080 | 0.084 | 0.71 |
 | `outcome_win` | won | Brier 0.0083 | 0.0083 | 0.68 |
 
-The win model ranks players better than chance but its probabilities are no better calibrated than the base rate: 15 of 1,798 test rows are winners. The API does not call these models yet; see [App status](#app-status).
+The win model ranks players better than chance but its probabilities are no better calibrated than the base rate: 15 of 1,798 test rows are winners. The three outcome models are fit independently, so a player's win probability is not guaranteed to be below their top-10 probability, and win probabilities across a field do not sum to one.
 
 ### Tests
 
@@ -99,12 +110,12 @@ pip install -r requirements.txt
 pytest
 ```
 
-There are 37 tests, and they run on a fresh clone using small fixture CSVs in `tests/fixtures/` and synthetic data:
+There are 52 tests, and they run on a fresh clone using small fixture tables in `tests/fixtures/` (a slice of the real output, 4 players at 2 courses) and synthetic data:
 
-- `test_endpoints.py` (13): request validation and response shapes for the courses and prediction endpoints. Prediction services are mocked, so these do not check model output.
-- `test_data_service.py` (4): CSV caching and reloading, and the 503 response when data is missing.
+- `test_endpoints.py` (23): players, courses, predictions, rankings and explanations served from the fixture tables, including two players who share a name, and SHAP contributions that sum to the model's prediction.
+- `test_data_service.py` (8): CSV caching and reloading, numeric player IDs, and the 503 response when data is missing.
 - `test_model_loader.py` (14): manifest checks including library-version rejection, legacy models without manifests, and thread safety of the model cache.
-- `test_pipeline.py` (6): no leakage in form and course-history features, and trained models load with the notebook's feature list.
+- `test_pipeline.py` (7): no leakage in form and course-history features, trained models load with the notebook's feature list, and the serving tables score every player at every course.
 
 ## App status
 
@@ -112,21 +123,21 @@ Behavior with the data and model files present:
 
 | Area | Current behavior |
 |------|------------------|
-| `GET /api/data/players` | **Works:** player IDs from the processed CSV, sorted by surname |
-| `GET /api/data/courses` | **Works:** served from the processed CSV |
+| `GET /api/data/players` | **Works:** `{id, name}` for every player in the field, sorted by surname |
+| `GET /api/data/courses` | **Works:** the curated courses |
 | `GET /api/health`, `/api/health/models` | **Works:** reports model load state and each model's manifest |
-| `POST /api/predictions/player-outcome` | **Placeholder:** returns 404 for unknown player or course IDs, then random fit scores and probabilities (a different answer on every call) and fixed top features. Returns 500 if the models aren't loaded |
-| `POST /api/explanations/local` | **Placeholder:** fixed SHAP values |
-| `GET /api/explanations/feature-importance` | **Placeholder:** fixed values |
-| `POST /api/rankings/tournament` | **Placeholder:** ranks 150 mock players (`player_1` to `player_150`) by random fit scores. The body requires `tournament_name` and `courses` |
-| `GET /api/rankings/player/{id}/course-fits` | **Placeholder:** fixed values |
+| `POST /api/predictions/player-outcome` | **Works:** fit score, make-cut, top-10 and win probabilities, course history and the top SHAP contributions. Returns 404 for an unknown player or course. The `confidence` field is a fixed value |
+| `POST /api/explanations/local` | **Works:** SHAP contributions to the course fit score. Returns 503 if the course fit model isn't loaded |
+| `GET /api/explanations/feature-importance` | **Works:** the course fit model's feature importances |
+| `POST /api/rankings/tournament` | **Works:** ranks the field at the first course, and across all courses by mean fit score. The body requires `tournament_name` and `courses` |
+| `GET /api/rankings/player/{id}/course-fits` | **Works:** the player's fit score and rank at every course |
 | `GET /api/rankings/course/{id}/difficulty` | **Placeholder:** fixed values |
-| `GET /api/data/stats/player/{id}` | **Placeholder:** fixed values |
-| `GET /api/data/info` | **Partial:** player and course counts come from the CSVs; sources and coverage are fixed values |
+| `GET /api/data/stats/player/{id}` | **Works:** the player's 10-event strokes-gained form |
+| `GET /api/data/info` | **Partial:** player and course counts come from the processed tables; sources and coverage are fixed values |
 | `POST /api/data/update-stats` | **Placeholder:** reports success without fetching data |
 | `GET /api/predictions/historical/{id}` | **Not implemented:** returns an empty list |
-| WebSocket `/ws/predictions/tournament` | **Placeholder:** streams progress and batched predictions for mock players. Requires `tournament_name` and `courses` query parameters |
-| CLI (`cli.py`) | `info`, `api` and `update` run, with placeholder data. `predict`, `rank`, `explain` and `features` show no results because the CLI never loads the models |
+| WebSocket `/ws/predictions/tournament` | **Works:** streams batched predictions for every player scored at the courses. Requires `tournament_name` and `courses` query parameters |
+| CLI (`cli.py`) | `info`, `api`, `update`, `predict` and `rank` run. `explain` and `features` show no results because the CLI never loads the models |
 
 The React app has Dashboard, Predictions, Rankings and Explanations pages, and it inherits the behavior above.
 
@@ -138,7 +149,7 @@ pga-analysis/
 │   └── course_fit_analysis.py   # The analysis: models, SHAP, rankings
 ├── pipeline/
 │   ├── features.py              # Data loading and features, shared by notebook and training
-│   └── train.py                 # Trains and saves the models the API loads
+│   └── train.py                 # Trains the models and writes the tables the API serves
 ├── backend/app/
 │   ├── main.py                  # FastAPI entry point
 │   ├── routers/                 # API routes
@@ -147,6 +158,7 @@ pga-analysis/
 │   └── utils/model_loader.py    # Model cache and manifest checks
 ├── frontend/src/                # React + TypeScript dashboard
 ├── models/                      # Output of pipeline.train (not committed)
+├── data/processed/              # Output of pipeline.train: players, courses, field scores (not committed)
 ├── data/raw/courses/            # Curated course characteristics
 ├── tests/                       # API, data service, model loader and pipeline tests
 ├── cli.py                       # Command-line interface
@@ -166,9 +178,9 @@ pga-analysis/
 
 ## Roadmap
 
-- [ ] Serve the notebook's model through the API in place of the placeholder services
+- [x] Serve the notebook's model through the API in place of the placeholder services
 - [x] Train the API's models from the notebook's features (`python -m pipeline.train`)
-- [ ] Add a repeatable pipeline to build the processed data files
+- [x] Build the processed data files from the same pipeline (`python -m pipeline.train`)
 - [ ] Extend course coverage and test the course effect on more seasons
 - [ ] Add tests that exercise real model output
 - [ ] Add weather and betting odds comparisons

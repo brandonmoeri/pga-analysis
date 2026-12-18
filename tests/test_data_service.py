@@ -22,7 +22,7 @@ def tmp_data(tmp_path, monkeypatch):
 
 
 def test_csv_read_once_while_unchanged(tmp_data, monkeypatch):
-    (tmp_data / "player_stats.csv").write_text("player_id\nA\n")
+    (tmp_data / "players.csv").write_text("player_id\nA\n")
     calls = []
     real_read = pd.read_csv
 
@@ -37,7 +37,7 @@ def test_csv_read_once_while_unchanged(tmp_data, monkeypatch):
 
 
 def test_cache_reloads_when_file_changes(tmp_data):
-    path = tmp_data / "player_stats.csv"
+    path = tmp_data / "players.csv"
     path.write_text("player_id\nA\n")
     assert not DataService.player_exists("B")
 
@@ -59,4 +59,28 @@ def test_predict_returns_503_when_data_missing(tmp_data):
         "/api/predictions/player-outcome",
         json={"player_id": "anyone", "course_id": "anywhere"},
     )
+    assert response.status_code == 503
+
+
+def test_numeric_player_ids_match_string_requests(tmp_data):
+    # player_id is the Kaggle player key: pandas would read it as an int.
+    (tmp_data / "players.csv").write_text("player_id,player_name\n9478,S. Scheffler\n")
+    assert DataService.player_exists("9478")
+    assert DataService.get_players_list() == [{"id": "9478", "name": "S. Scheffler"}]
+
+
+@pytest.mark.parametrize("path, body", [
+    ("/api/rankings/tournament", {"tournament_name": "t", "courses": ["anywhere"]}),
+    ("/api/explanations/local", {"player_id": "anyone", "course_id": "anywhere"}),
+])
+def test_endpoints_return_503_when_data_missing(tmp_data, path, body):
+    assert TestClient(app).post(path, json=body).status_code == 503
+
+
+def test_lookups_raise_when_scores_missing(tmp_data):
+    (tmp_data / "players.csv").write_text("player_id,player_name\n1,A. Player\n")
+    (tmp_data / "courses.csv").write_text("course_id,course_name\nC,Course\n")
+    with pytest.raises(DataUnavailableError):
+        DataService.get_score("1", "C")
+    response = TestClient(app).post("/api/predictions/player-outcome", json={"player_id": "1", "course_id": "C"})
     assert response.status_code == 503

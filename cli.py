@@ -78,7 +78,7 @@ def rank_command(args):
         print(f"{'Rank':<5} {'Player':<25} {'Fit Score':<15} {'Courses':<10}")
         print("-" * 55)
         for item in ranking["aggregate_ranking"][:10]:
-            print(f"{item['rank']:<5} {item['player_id']:<25} {item['average_fit_score']:>+6.2f}      {item['courses_analyzed']:<10}")
+            print(f"{item['rank']:<5} {item['player_name'] + ' (' + item['player_id'] + ')':<25} {item['average_fit_score']:>+6.2f}      {item['courses_analyzed']:<10}")
         
         if len(ranking["aggregate_ranking"]) > 10:
             print(f"\n... and {len(ranking['aggregate_ranking']) - 10} more players")
@@ -114,7 +114,7 @@ def explain_command(args):
         print(f"{'Feature':<30} {'SHAP Value':<15} {'Feature Value':<15}")
         print("-" * 60)
         for feature in explanation["top_features"]:
-            print(f"{feature['feature']:<30} {feature['shap_value']:>+8.4f}      {feature['feature_value']:>8.2f}")
+            print(f"{feature['feature']:<30} {feature['shap_value']:>+8.4f}      {feature['feature_value'] if feature['feature_value'] is not None else float('nan'):>8.2f}")
     
     print(f"\n{'='*70}\n")
 

@@ -28,6 +28,7 @@ export interface CourseHistory {
 
 export interface PredictionResponse {
   player_id: string
+  player_name?: string
   course_id: string
   fit_score?: number
   outcome_probabilities: OutcomeProbabilities
@@ -126,7 +127,12 @@ export const getCourses = async (): Promise<{ total_courses: number; courses: Co
   return response.data
 }
 
-export const getPlayers = async (): Promise<{ total_players: number; players: string[] }> => {
+export interface Player {
+  id: string
+  name: string
+}
+
+export const getPlayers = async (): Promise<{ total_players: number; players: Player[] }> => {
   const response = await api.get('/data/players')
   return response.data
 }

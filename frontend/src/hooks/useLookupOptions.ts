@@ -16,7 +16,7 @@ function load() {
   if (!cache) {
     cache = Promise.all([getPlayers(), getCourses()])
       .then(([p, c]) => ({
-        players: p.players.map((id) => ({ value: id, label: id })),
+        players: p.players.map((player) => ({ value: player.id, label: player.name })),
         courses: c.courses.map((course) => ({ value: course.id, label: course.name })),
       }))
       .catch((err) => {

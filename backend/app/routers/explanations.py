@@ -7,7 +7,8 @@ from typing import List
 from datetime import datetime
 import logging
 
-from backend.app.models import ExplanationRequest, ExplanationResponse, LocalExplanation, FeatureImportance
+from backend.app.models import ErrorResponse, ExplanationRequest, ExplanationResponse, LocalExplanation, FeatureImportance
+from backend.app.services.data import DataService, DataUnavailableError
 from backend.app.services.explanations import ExplanationService
 
 logger = logging.getLogger(__name__)
@@ -17,11 +18,25 @@ router = APIRouter(prefix="/explanations", tags=["explanations"])
     "/local",
     response_model=ExplanationResponse,
     summary="Get SHAP explanation for prediction",
-    description="Get local SHAP explanation showing feature contributions for a specific prediction"
+    description="Get local SHAP explanation showing feature contributions for a specific prediction",
+    responses={
+        404: {"model": ErrorResponse, "description": "Player or course not found"},
+        503: {"model": ErrorResponse, "description": "Data or model is temporarily unavailable"},
+    },
 )
 async def get_local_explanation(request: ExplanationRequest):
     """Get SHAP explanation for a player-course prediction."""
     try:
+        if not DataService.player_exists(request.player_id):
+            raise HTTPException(status_code=404, detail=f"Player '{request.player_id}' not found")
+        if not DataService.course_exists(request.course_id):
+            raise HTTPException(status_code=404, detail=f"Course '{request.course_id}' not found")
+        if DataService.get_score(request.player_id, request.course_id) is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No prediction for player '{request.player_id}' at course '{request.course_id}'",
+            )
+
         explanation = ExplanationService.get_local_explanation(
             player_id=request.player_id,
             course_id=request.course_id,
@@ -29,10 +44,8 @@ async def get_local_explanation(request: ExplanationRequest):
         )
 
         if not explanation:
-            raise HTTPException(
-                status_code=500,
-                detail="Could not generate explanation"
-            )
+            # The row exists, so the course fit model isn't loaded.
+            raise HTTPException(status_code=503, detail="Course fit model is not loaded")
         
         top_features = [
             FeatureImportance(
@@ -65,6 +78,9 @@ async def get_local_explanation(request: ExplanationRequest):
         )
     except HTTPException:
         raise
+    except DataUnavailableError as e:
+        logger.exception(f"Cannot explain prediction: {e}")
+        raise HTTPException(status_code=503, detail="Data is temporarily unavailable")
     except Exception as e:
         logger.exception(f"Error in get_local_explanations: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")

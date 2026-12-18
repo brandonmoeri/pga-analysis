@@ -13,6 +13,7 @@ from pipeline.features import (
     build_field,
     build_model_table,
     engineer,
+    split_by_season,
 )
 
 COURSE_IDS = ["Course A", "Course B"]
@@ -140,3 +141,41 @@ def test_made_cut_model_skips_no_cut_events(events, courses):
 
     _, _, rows_for = train_mod.MODEL_SPECS["outcome_made_cut"]
     assert not (rows_for(table)["season"] == 2021).any()
+
+
+def test_serving_tables_score_every_player_at_every_course(events, courses, tmp_path, small_xgb):
+    engineered = engineer(events)
+    table = build_model_table(engineered, courses)
+    models = train_mod.fit_final(table)
+    names = pd.DataFrame({"course_id": COURSE_IDS, "course_name": ["Course A Club", "Course B Club"]})
+    metrics = train_mod.evaluate(*split_by_season(table))
+
+    paths = train_mod.write_serving_tables(
+        models, engineered, courses, tmp_path, course_names=names, metrics=metrics
+    )
+
+    scores = pd.read_csv(paths["field_scores"], dtype={"player_id": str})
+    players = pd.read_csv(paths["players"], dtype={"player_id": str})
+    course_table = pd.read_csv(paths["courses"])
+
+    # Defaults to the latest season (2022 in the fixture) for the active field.
+    assert len(players) == 8
+    assert set(players["player_id"]) == {str(k) for k in range(8)}
+    assert len(scores) == len(players) * len(COURSE_IDS)
+    assert set(scores["player_id"]) == set(players["player_id"])
+    assert list(course_table["course_name"]) == ["Course A Club", "Course B Club"]
+
+    assert np.isfinite(scores["fit_score"]).all()
+    for col in ["make_cut_prob", "top_10_prob", "win_prob"]:
+        assert scores[col].between(0, 1).all()
+    assert set(ALL_FEATURES) <= set(scores.columns)
+    # fit_rank orders each course's field by fit_score.
+    for _, course in scores.groupby("course_id"):
+        assert list(course.sort_values("fit_rank")["fit_score"]) == sorted(course["fit_score"], reverse=True)
+
+    # The stored features reproduce the stored score.
+    refit = models["course_fit_model"].predict(scores[ALL_FEATURES])
+    assert refit == pytest.approx(scores["fit_score"].to_numpy(), abs=1e-5)
+
+    assert paths["metrics"].exists()
+    assert not list(tmp_path.glob("*.tmp"))
