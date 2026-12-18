@@ -57,12 +57,16 @@ data/**/*.xlsx
 data/**/*.json
 # Keep course characteristics (small, manually curated)
 !data/raw/courses/course_characteristics.csv
+# Keep the tables the API serves (output of pipeline.train), so deploys have them
+!data/processed/players.csv
+!data/processed/courses.csv
+!data/processed/field_scores.csv
+!data/processed/tournament_results.csv
+!data/processed/model_metrics.json
 
-# Models
-models/*.pkl
+# Models: the served models/*.pkl and their models/*.meta.json manifests are committed
 models/*.joblib
 models/*.h5
-models/*.meta.json
 
 # Jupyter
 .ipynb_checkpoints/

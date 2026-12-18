@@ -26,7 +26,7 @@ The analysis lives in [notebooks/course_fit_analysis.py](notebooks/course_fit_an
 
 The course results are also limited by the data: 25 courses, 15 test events, and hand-curated course attributes. The notebook ends by ranking the current field at each course and listing each player's best and worst course fits.
 
-Figures are from the library versions pinned in `requirements.txt`. Other versions may shift the last decimal place.
+Figures are from the library versions pinned in `requirements.txt` and `requirements-dev.txt`. Other versions may shift the last decimal place.
 
 ## Method
 
@@ -46,7 +46,7 @@ Requires Python 3.11+.
 3. Install dependencies and run the notebook:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python notebooks/course_fit_analysis.py
 ```
 
@@ -67,21 +67,23 @@ npm install
 npm run dev
 ```
 
-`docker compose up` is also configured, serving the frontend on port 3000 and the API on port 8000. The compose file does not mount `models/`.
+`requirements.txt` holds only what the API, tests and `pipeline.train` need. `requirements-dev.txt` adds the notebook's libraries (LightGBM, SHAP, plotting, Jupyter). On Linux both install `xgboost-cpu`, the CPU-only build of XGBoost, because the regular Linux wheel pulls in CUDA libraries several hundred MB in size.
+
+`docker compose up` is also configured, serving the frontend on port 3000 and the API on port 8000. The backend container mounts `data/` and `models/`.
 
 Players are identified by the Kaggle dataset's player key (`9478` is S. Scheffler), because names aren't unique: the dataset has two `C. Thompson`s and two `T. Lee`s. Courses use the `course_id` from `course_characteristics.csv`, such as `Augusta National`. `GET /api/data/players` returns `{id, name}` pairs, and the Predictions, Rankings and Explanations pages pick players and courses from searchable dropdowns by name.
 
 ### Data and model files
 
-The API reads the tables in `data/processed/` and the models in `models/*.pkl` (a course fit model and three outcome models: made cut, top 10, win). Neither set is committed. On a fresh clone the data endpoints return empty lists, `/api/health/models` reports each model as not found, and prediction requests return 503.
+The API reads the tables in `data/processed/` and the models in `models/*.pkl` (a course fit model and three outcome models: made cut, top 10, win). Both are committed, so a fresh clone or a deploy serves predictions without training. `vercel.json` bundles them into the API function.
 
-Build both from the Kaggle CSV with:
+Rebuild both from the Kaggle CSV with:
 
 ```bash
 python -m pipeline.train
 ```
 
-This uses the notebook's features ([pipeline/features.py](pipeline/features.py)) and model settings. It scores each model on the 2022 season, then refits on all seasons, like the notebook's final model, and writes `models/<name>.pkl` with a manifest, `models/<name>.meta.json`. The manifest records the feature list, version, training library versions and the SHA-256 of the `.pkl`. At startup the loader rejects a model whose hash or feature list does not match its manifest. It also rejects one trained with a newer minor version of scikit-learn, XGBoost or NumPy than is installed, before unpickling it, because loading a pickle into an older version of the library that made it is unsupported. Other version differences are logged as warnings. Train under the versions pinned in `requirements.txt` so the models load anywhere those pins are installed. Manifests are generated with the models and are not committed.
+This uses the notebook's features ([pipeline/features.py](pipeline/features.py)) and model settings. It scores each model on the 2022 season, then refits on all seasons, like the notebook's final model, and writes `models/<name>.pkl` with a manifest, `models/<name>.meta.json`. The manifest records the feature list, version, training library versions and the SHA-256 of the `.pkl`. At startup the loader rejects a model whose hash or feature list does not match its manifest. It also rejects one trained with a newer minor version of scikit-learn, XGBoost or NumPy than is installed, before unpickling it, because loading a pickle into an older version of the library that made it is unsupported. Other version differences are logged as warnings. Train under the versions pinned in `requirements.txt` so the models load anywhere those pins are installed. Manifests are generated with the models and committed alongside them. After retraining, commit the new `.pkl` and `.meta.json` files together, along with the tables below.
 
 It then writes the tables the API serves from, to `data/processed/` (`--data-out` to change, `--skip-tables` to skip):
 
@@ -110,11 +112,11 @@ pip install -r requirements.txt
 pytest
 ```
 
-There are 52 tests, and they run on a fresh clone using small fixture tables in `tests/fixtures/` (a slice of the real output, 4 players at 2 courses) and synthetic data:
+There are 53 tests, and they run on a fresh clone using small fixture tables in `tests/fixtures/` (a slice of the real output, 4 players at 2 courses) and synthetic data:
 
 - `test_endpoints.py` (23): players, courses, predictions, rankings and explanations served from the fixture tables, including two players who share a name, and SHAP contributions that sum to the model's prediction.
 - `test_data_service.py` (8): CSV caching and reloading, numeric player IDs, and the 503 response when data is missing.
-- `test_model_loader.py` (14): manifest checks including library-version rejection, legacy models without manifests, and thread safety of the model cache.
+- `test_model_loader.py` (15): manifest checks including library-version rejection (with `xgboost-cpu` counted as XGBoost), legacy models without manifests, and thread safety of the model cache.
 - `test_pipeline.py` (7): no leakage in form and course-history features, trained models load with the notebook's feature list, and the serving tables score every player at every course.
 
 ## App status
@@ -157,8 +159,8 @@ pga-analysis/
 │   ├── websockets/              # Prediction stream
 │   └── utils/model_loader.py    # Model cache and manifest checks
 ├── frontend/src/                # React + TypeScript dashboard
-├── models/                      # Output of pipeline.train (not committed)
-├── data/processed/              # Output of pipeline.train: players, courses, field scores (not committed)
+├── models/                      # Output of pipeline.train: models and manifests (committed)
+├── data/processed/              # Output of pipeline.train: players, courses, field scores (served tables committed)
 ├── data/raw/courses/            # Curated course characteristics
 ├── tests/                       # API, data service, model loader and pipeline tests
 ├── cli.py                       # Command-line interface
@@ -184,7 +186,8 @@ pga-analysis/
 - [ ] Extend course coverage and test the course effect on more seasons
 - [ ] Add tests that exercise real model output
 - [ ] Add weather and betting odds comparisons
-- [ ] Finish deployment (`vercel.json` is in place, but `pyproject.toml` lacks the ML dependencies, including `joblib`, which the model loader imports)
+- [x] Ship the models and served tables with the deploy (committed, bundled by `vercel.json`)
+- [ ] Deploy to Vercel and confirm the function bundle fits the 500 MB Python limit (the API's Linux dependencies measure about 394 MB unzipped)
 
 ## License
 

@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 MANIFEST_VERSION = 1
 TRACKED_LIBRARIES = ("scikit-learn", "xgboost", "numpy", "joblib")
+# Other distributions that install the same module, such as xgboost's CPU-only wheel on Linux.
+ALTERNATE_DISTRIBUTIONS = {"xgboost": ("xgboost-cpu",)}
 # Libraries whose objects live inside the pickle: a model from a newer version is refused.
 PICKLED_LIBRARIES = ("scikit-learn", "xgboost", "numpy")
 
@@ -84,10 +86,13 @@ def _sha256(path: Path) -> str:
 def current_library_versions() -> Dict[str, Optional[str]]:
     versions: Dict[str, Optional[str]] = {"python": platform.python_version()}
     for lib in TRACKED_LIBRARIES:
-        try:
-            versions[lib] = importlib_metadata.version(lib)
-        except importlib_metadata.PackageNotFoundError:
-            versions[lib] = None
+        versions[lib] = None
+        for dist in (lib, *ALTERNATE_DISTRIBUTIONS.get(lib, ())):
+            try:
+                versions[lib] = importlib_metadata.version(dist)
+                break
+            except importlib_metadata.PackageNotFoundError:
+                continue
     return versions
 
 
