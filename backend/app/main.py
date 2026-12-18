@@ -31,9 +31,6 @@ async def lifespan(app: FastAPI):
     
     model_paths = {
         "course_fit": settings.course_fit_model_path,
-        "outcome_made_cut": settings.outcome_made_cut_model_path,
-        "outcome_top_10": settings.outcome_top_10_model_path,
-        "outcome_win": settings.outcome_win_model_path,
     }
     
     ModelCache.load_models(model_paths)
@@ -89,7 +86,7 @@ async def health_check():
     
     all_models_loaded = all(
         model_cache.is_model_loaded(name)
-        for name in ["course_fit", "outcome_made_cut", "outcome_top_10", "outcome_win"]
+        for name in ["course_fit"]
     )
     
     return {

@@ -1,0 +1,6 @@
+{
+  "model_version": "20261218-xgb",
+  "tau": 0.8,
+  "sigma": 3.0,
+  "replacement_mu": -0.6177180298237686
+}

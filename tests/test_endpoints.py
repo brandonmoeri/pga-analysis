@@ -149,6 +149,12 @@ def test_predict_returns_the_precomputed_scores():
     assert data["course_history"] == {"sg_avg": pytest.approx(row.course_avg_sg), "appearances": 1}
 
 
+def test_predict_reports_whether_the_player_is_in_the_simulated_field():
+    assert predict(VALID_PLAYER, VALID_COURSE).json()["in_field"] is True
+    # The fixture marks A. Ancer as outside the TPC Sawgrass field.
+    assert predict("9261", "TPC Sawgrass").json()["in_field"] is False
+
+
 def test_predict_is_deterministic():
     first, second = predict(VALID_PLAYER, VALID_COURSE).json(), predict(VALID_PLAYER, VALID_COURSE).json()
     first.pop("timestamp"), second.pop("timestamp")

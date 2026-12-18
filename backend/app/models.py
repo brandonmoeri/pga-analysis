@@ -72,6 +72,11 @@ class PredictionResponse(BaseModel):
     course_id: str
     fit_score: Optional[float] = Field(None, description="Course fit score (strokes)")
     outcome_probabilities: OutcomeProbabilities
+    in_field: Optional[bool] = Field(
+        None,
+        description="Whether the player is in the simulated field at this course. If not, the "
+                    "probabilities are as if they had replaced the field's weakest entrant.",
+    )
     confidence: float = Field(..., ge=0, le=1, description="Model confidence score")
     top_features: List[Dict[str, Any]] = Field(default_factory=list, description="Top contributing features")
     course_history: Optional[CourseHistory] = Field(None, description="Player's historical stats at this course")
