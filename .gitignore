@@ -61,7 +61,6 @@ data/**/*.json
 !data/processed/players.csv
 !data/processed/courses.csv
 !data/processed/field_scores.csv
-!data/processed/tournament_results.csv
 !data/processed/model_metrics.json
 
 # Models: the served models/*.pkl and their models/*.meta.json manifests are committed

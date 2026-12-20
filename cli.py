@@ -163,7 +163,6 @@ def info_command(args):
     print(f"DATA INFORMATION")
     print(f"{'='*70}\n")
     
-    data_info = DataService.get_all_data()
     player_info = DataService.get_player_stats_dict()
     course_info = DataService.get_course_features_dict()
     scraper_info = ScraperService.get_latest_data_info()
