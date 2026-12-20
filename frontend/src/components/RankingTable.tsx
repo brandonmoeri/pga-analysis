@@ -1,18 +1,35 @@
-interface Player {
-  rank: number
-  player_id: string
-  player_name?: string
-  fit_score: number
-  win_probability: number
-  courses_analyzed?: number
-}
+import type { PlayerRanking, RankingSort } from '../services/api'
 
 interface Props {
-  players: Player[]
+  players: PlayerRanking[]
+  /** The score the list is ranked by; its column is highlighted. */
+  sortBy: RankingSort
+}
+
+const signed = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`
+
+function ScoreCell({ value, active }: { value: number; active: boolean }) {
+  return (
+    <td
+      className={`px-5 py-3 text-right tabular-nums ${active ? 'font-semibold' : 'opacity-60'} ${
+        value >= 0 ? 'text-fairway' : 'text-flag'
+      }`}
+    >
+      {signed(value)}
+    </td>
+  )
 }
 
 /** Leaderboard-style table; the top three get a scorecard circle. */
-export default function RankingTable({ players }: Props) {
+export default function RankingTable({ players, sortBy }: Props) {
+  const header = (key: RankingSort, label: string, title: string) => (
+    <th
+      className={`px-5 py-3 text-right font-semibold ${sortBy === key ? 'text-gold-light' : ''}`}
+      title={title}
+    >
+      {label}
+    </th>
+  )
   return (
     <div className="card p-0 overflow-hidden">
       <div className="overflow-x-auto">
@@ -21,7 +38,8 @@ export default function RankingTable({ players }: Props) {
             <tr className="text-[11px] uppercase tracking-[0.18em]">
               <th className="px-5 py-3 text-left font-semibold w-20">Pos</th>
               <th className="px-5 py-3 text-left font-semibold">Player</th>
-              <th className="px-5 py-3 text-right font-semibold">Fit score</th>
+              {header('predicted_sg', 'Predicted SG', 'Predicted strokes gained per round vs. the field')}
+              {header('course_fit', 'Course fit', "Predicted SG here minus the player's own average across all courses")}
               <th className="px-5 py-3 text-right font-semibold">Win</th>
             </tr>
           </thead>
@@ -41,14 +59,8 @@ export default function RankingTable({ players }: Props) {
                   </span>
                 </td>
                 <td className="px-5 py-3 font-medium">{player.player_name ?? player.player_id}</td>
-                <td
-                  className={`px-5 py-3 text-right tabular-nums font-semibold ${
-                    player.fit_score >= 0 ? 'text-fairway' : 'text-flag'
-                  }`}
-                >
-                  {player.fit_score >= 0 ? '+' : ''}
-                  {player.fit_score.toFixed(2)}
-                </td>
+                <ScoreCell value={player.predicted_sg} active={sortBy === 'predicted_sg'} />
+                <ScoreCell value={player.course_fit} active={sortBy === 'course_fit'} />
                 <td className="px-5 py-3 text-right tabular-nums text-pine/60">
                   {(player.win_probability * 100).toFixed(1)}%
                 </td>

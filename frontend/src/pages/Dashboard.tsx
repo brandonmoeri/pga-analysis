@@ -44,7 +44,7 @@ const SHOTS = [
   {
     to: '/rankings',
     title: 'Build a leaderboard',
-    body: 'Rank the field by course fit for an upcoming event.',
+    body: 'Rank the field by who should play best, or by who the courses suit most.',
   },
   {
     to: '/explanations',
@@ -83,8 +83,8 @@ export default function Dashboard() {
             Read the green before you putt.
           </h1>
           <p className="mt-5 text-lg text-cream/80 max-w-md">
-            Machine-learned course fit for every player in the field, with make-cut, top-10 and
-            win probabilities you can actually explain.
+            Predicted strokes gained and course fit for every player in the field, with make-cut,
+            top-10 and win probabilities you can actually explain.
           </p>
           <div className="mt-8 flex flex-wrap gap-3 [text-shadow:none]">
             <Link to="/predictions" className="btn-primary bg-gold-light text-pine hover:bg-cream">

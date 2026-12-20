@@ -142,7 +142,8 @@ def test_predict_returns_the_precomputed_scores():
     assert data["player_id"] == VALID_PLAYER
     assert data["player_name"] == "S. Scheffler"
     assert data["course_id"] == VALID_COURSE
-    assert data["fit_score"] == pytest.approx(row.fit_score)
+    assert data["predicted_sg"] == pytest.approx(row.predicted_sg)
+    assert data["course_fit"] == pytest.approx(row.course_fit)
     assert data["outcome_probabilities"] == pytest.approx(
         {"make_cut": row.make_cut_prob, "top_10": row.top_10_prob, "win": row.win_prob}
     )
@@ -164,7 +165,7 @@ def test_predict_is_deterministic():
 def test_same_name_players_get_their_own_predictions():
     a, b = (predict(pid, VALID_COURSE).json() for pid in SAME_NAME_PLAYERS)
     assert a["player_name"] == b["player_name"] == "T. Lee"
-    assert a["fit_score"] != b["fit_score"]
+    assert a["predicted_sg"] != b["predicted_sg"]
 
 
 def test_predict_without_course_history():
@@ -182,24 +183,43 @@ def test_predict_top_features_need_the_model(course_fit_model):
 # /api/rankings
 # ---------------------------------------------------------------------------
 
-def rank(courses, top_n=50):
-    return client.post("/api/rankings/tournament", json={"tournament_name": "t", "courses": courses, "top_n": top_n})
+def rank(courses, top_n=50, **extra):
+    body = {"tournament_name": "t", "courses": courses, "top_n": top_n, **extra}
+    return client.post("/api/rankings/tournament", json=body)
 
 
-def test_course_ranking_sorted_by_fit():
+def test_course_ranking_sorted_by_predicted_sg_by_default():
     data = rank([VALID_COURSE]).json()
-    fits = [r["fit_score"] for r in data["rankings"]]
-    assert len(fits) == 4
-    assert fits == sorted(fits, reverse=True)
+    assert data["sort_by"] == "predicted_sg"
+    scores = [r["predicted_sg"] for r in data["rankings"]]
+    assert len(scores) == 4
+    assert scores == sorted(scores, reverse=True)
+    assert [r["ranking_score"] for r in data["rankings"]] == scores
     assert [r["rank"] for r in data["rankings"]] == [1, 2, 3, 4]
     assert all(r["player_name"] for r in data["rankings"])
 
 
+def test_course_ranking_by_course_fit_reorders_the_field():
+    by_sg = [r["player_id"] for r in rank([VALID_COURSE]).json()["rankings"]]
+    data = rank([VALID_COURSE], sort_by="course_fit").json()
+    fits = [r["course_fit"] for r in data["rankings"]]
+    assert fits == sorted(fits, reverse=True)
+    assert [r["ranking_score"] for r in data["rankings"]] == fits
+    expected = list(SCORES[SCORES["course_id"] == VALID_COURSE].sort_values("course_fit_rank")["player_id"])
+    assert [r["player_id"] for r in data["rankings"]] == expected
+    # The fixture's best predicted player isn't its best fit, so the order changes.
+    assert expected != by_sg
+
+
+def test_ranking_rejects_an_unknown_sort():
+    assert rank([VALID_COURSE], sort_by="fit_score").status_code == 422
+
+
 def test_aggregate_ranking_averages_across_courses():
     data = rank([VALID_COURSE, OTHER_COURSE], top_n=2).json()
-    mean_fit = SCORES.groupby("player_id")["fit_score"].mean().sort_values(ascending=False)
-    assert [r["player_id"] for r in data["aggregate_ranking"]] == list(mean_fit.index[:2])
-    assert data["aggregate_ranking"][0]["fit_score"] == pytest.approx(mean_fit.iloc[0])
+    mean_sg = SCORES.groupby("player_id")["predicted_sg"].mean().sort_values(ascending=False)
+    assert [r["player_id"] for r in data["aggregate_ranking"]] == list(mean_sg.index[:2])
+    assert data["aggregate_ranking"][0]["predicted_sg"] == pytest.approx(mean_sg.iloc[0])
 
 
 def test_ranking_unknown_course_returns_404():
@@ -209,10 +229,15 @@ def test_ranking_unknown_course_returns_404():
 def test_player_course_fits():
     data = client.get(f"/api/rankings/player/{VALID_PLAYER}/course-fits").json()
     assert data["courses_analyzed"] == 2
+    fits = [c["course_fit"] for c in data["course_fits"]]
+    assert fits == sorted(fits, reverse=True)
+    assert sum(fits) == pytest.approx(0)
     by_course = {c["course_id"]: c for c in data["course_fits"]}
     row = fixture_row(VALID_PLAYER, OTHER_COURSE)
-    assert by_course[OTHER_COURSE]["fit_score"] == pytest.approx(row.fit_score)
-    assert by_course[OTHER_COURSE]["ranking"] == row.fit_rank
+    assert by_course[OTHER_COURSE]["predicted_sg"] == pytest.approx(row.predicted_sg)
+    assert by_course[OTHER_COURSE]["course_fit"] == pytest.approx(row.course_fit)
+    assert by_course[OTHER_COURSE]["predicted_rank"] == row.predicted_rank
+    assert by_course[OTHER_COURSE]["course_fit_rank"] == row.course_fit_rank
     assert client.get("/api/rankings/player/nobody/course-fits").status_code == 404
 
 

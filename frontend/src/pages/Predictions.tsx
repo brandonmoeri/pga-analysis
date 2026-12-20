@@ -37,7 +37,7 @@ export default function Predictions() {
       <PageHeader
         eyebrow="Player outcome"
         title="Predictions"
-        subtitle="Pick a player and a course to see how well their game fits and how likely they are to contend."
+        subtitle="Pick a player and a course to see how well they should play there, how much the course suits them, and how likely they are to contend."
       />
 
       <PredictionForm
@@ -66,11 +66,18 @@ export default function Predictions() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 divide-x divide-sand border-b border-sand bg-cream/40">
-            {data.fit_score != null && (
-              <Tile label="Course fit" note="strokes vs. field">
-                <span className={data.fit_score >= 0 ? 'text-fairway' : 'text-flag'}>
-                  {signed(data.fit_score)}
+          <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-sand border-b border-sand bg-cream/40">
+            {data.predicted_sg != null && (
+              <Tile label="Predicted SG" note="per round vs. the field">
+                <span className={data.predicted_sg >= 0 ? 'text-fairway' : 'text-flag'}>
+                  {signed(data.predicted_sg)}
+                </span>
+              </Tile>
+            )}
+            {data.course_fit != null && (
+              <Tile label="Course fit" note="vs. their own average">
+                <span className={data.course_fit >= 0 ? 'text-fairway' : 'text-flag'}>
+                  {signed(data.course_fit)}
                 </span>
               </Tile>
             )}
@@ -87,6 +94,14 @@ export default function Predictions() {
               </>
             )}
           </div>
+
+          {data.predicted_sg != null && data.course_fit != null && (
+            <p className="px-6 pt-4 text-xs text-pine/55">
+              Predicted SG asks whether they should play well here, which mostly reflects how good
+              they are. Course fit asks whether this course suits them more than their usual level:
+              their predicted SG here minus their average across all courses.
+            </p>
+          )}
 
           <div className="p-6">
             <h3 className="card-title mb-5">Tournament outcomes</h3>

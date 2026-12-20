@@ -37,7 +37,8 @@ def predict_command(args):
     # Get course fit
     fit = CourseFitService.predict_player_course_fit(player_id, course_id)
     if fit:
-        print(f"Course Fit Score: {fit['fit_score']:.2f} strokes")
+        print(f"Predicted SG:  {fit['predicted_sg']:+.2f} strokes/round vs. the field")
+        print(f"Course fit:    {fit['course_fit']:+.2f} vs. their own average across courses")
         print(f"  ({fit['interpretation']})\n")
     
     # Get outcomes
@@ -75,10 +76,10 @@ def rank_command(args):
     
     if ranking:
         print("Top Players:")
-        print(f"{'Rank':<5} {'Player':<25} {'Fit Score':<15} {'Courses':<10}")
-        print("-" * 55)
+        print(f"{'Rank':<5} {'Player':<25} {'Pred. SG':>8} {'Fit':>7}   {'Courses':<10}")
+        print("-" * 62)
         for item in ranking["aggregate_ranking"][:10]:
-            print(f"{item['rank']:<5} {item['player_name'] + ' (' + item['player_id'] + ')':<25} {item['average_fit_score']:>+6.2f}      {item['courses_analyzed']:<10}")
+            print(f"{item['rank']:<5} {item['player_name'] + ' (' + item['player_id'] + ')':<25} {item['predicted_sg']:>+8.2f} {item['course_fit']:>+7.2f}   {item['courses_analyzed']:<10}")
         
         if len(ranking["aggregate_ranking"]) > 10:
             print(f"\n... and {len(ranking['aggregate_ranking']) - 10} more players")
