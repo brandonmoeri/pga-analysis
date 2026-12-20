@@ -12,9 +12,6 @@ from backend.app.services.data import DataService
 
 logger = logging.getLogger(__name__)
 
-# Placeholder: the API reports a confidence, but none is defined for these models yet.
-OUTCOME_CONFIDENCE = 0.65
-
 # model_metrics.json model name -> API name
 METRIC_NAMES = {"sim_made_cut": "make_cut", "sim_top_10": "top_10", "sim_win": "win"}
 
@@ -48,7 +45,6 @@ class OutcomeService:
             "top_10_probability": float(row["top_10_prob"]),
             "win_probability": float(row["win_prob"]),
             "in_field": _in_field(row.get("in_field")),
-            "overall_confidence": OUTCOME_CONFIDENCE,
         }
 
     @classmethod

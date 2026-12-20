@@ -58,12 +58,6 @@ export default function Predictions() {
               <h2 className="text-3xl font-semibold mt-1">{data.player_name ?? data.player_id}</h2>
               <p className="text-cream/60 text-sm mt-0.5">at {data.course_id}</p>
             </div>
-            <div className="text-right">
-              <p className="text-[11px] uppercase tracking-wider text-cream/50">Confidence</p>
-              <p className="font-display text-3xl font-semibold tabular-nums text-gold-light">
-                {(data.confidence * 100).toFixed(1)}%
-              </p>
-            </div>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-sand border-b border-sand bg-cream/40">

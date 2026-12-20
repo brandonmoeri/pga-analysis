@@ -35,7 +35,6 @@ export interface PredictionResponse {
   /** predicted_sg minus the player's own mean across courses: suits this course more than usual. */
   course_fit?: number
   outcome_probabilities: OutcomeProbabilities
-  confidence: number
   top_features: Array<{ feature: string; importance: number }>
   course_history?: CourseHistory
 }
@@ -123,11 +122,6 @@ export const getFeatureImportance = async (topN: number = 15) => {
   const response = await api.get('/explanations/feature-importance', {
     params: { top_n: topN },
   })
-  return response.data
-}
-
-export const updatePlayerStats = async () => {
-  const response = await api.post('/data/update-stats')
   return response.data
 }
 

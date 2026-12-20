@@ -201,7 +201,6 @@ class RankingStreamService:
                     "player_id": player_id,
                     "predicted_sg": fit_result["predicted_sg"],
                     "course_fit": fit_result["course_fit"],
-                    "confidence": fit_result.get("confidence", 0),
                 })
         return rankings
     
@@ -357,7 +356,6 @@ class PredictionStreamService:
                 "make_cut_prob": outcome_result.get("make_cut_probability", 0),
                 "top_10_prob": outcome_result.get("top_10_probability", 0),
                 "win_prob": outcome_result.get("win_probability", 0),
-                "confidence": outcome_result.get("overall_confidence", 0),
             }
         except Exception as e:
             logger.error(f"Error predicting for {player_id}/{course_id}: {e}")
