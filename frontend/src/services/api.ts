@@ -30,18 +30,42 @@ export interface PredictionResponse {
   player_id: string
   player_name?: string
   course_id: string
-  fit_score?: number
+  /** Predicted strokes gained per round vs. the field: expected to play well here. */
+  predicted_sg?: number
+  /** predicted_sg minus the player's own mean across courses: suits this course more than usual. */
+  course_fit?: number
   outcome_probabilities: OutcomeProbabilities
   confidence: number
   top_features: Array<{ feature: string; importance: number }>
   course_history?: CourseHistory
 }
 
+export type RankingSort = 'predicted_sg' | 'course_fit'
+
 export interface RankingRequest {
   tournament_name: string
   courses: string[]
   aggregation_method?: string
+  sort_by?: RankingSort
   top_n?: number
+}
+
+export interface PlayerRanking {
+  rank: number
+  player_id: string
+  player_name?: string
+  predicted_sg: number
+  course_fit: number
+  ranking_score: number
+  win_probability: number
+}
+
+export interface RankingResponse {
+  tournament_name: string
+  course_id: string
+  sort_by: RankingSort
+  rankings: PlayerRanking[]
+  aggregate_ranking?: PlayerRanking[]
 }
 
 export interface ExplanationRequest {
@@ -65,12 +89,14 @@ export const predictPlayerOutcome = async (
 export const getTournamentRankings = async (
   tournamentName: string,
   courses: string[],
-  topN: number = 50
-) => {
+  topN: number = 50,
+  sortBy: RankingSort = 'predicted_sg'
+): Promise<RankingResponse> => {
   const response = await api.post('/rankings/tournament', {
     tournament_name: tournamentName,
     courses,
     top_n: topN,
+    sort_by: sortBy,
   })
   return response.data
 }

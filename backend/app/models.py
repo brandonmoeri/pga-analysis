@@ -3,7 +3,9 @@ Pydantic request/response models for API validation and documentation.
 """
 
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
+
+SortBy = Literal["predicted_sg", "course_fit"]
 from datetime import datetime
 
 # WebSocket Models
@@ -12,7 +14,8 @@ class RankingUpdate(BaseModel):
     """Single ranking update message."""
     rank: int
     player_id: str
-    fit_score: float
+    predicted_sg: float
+    course_fit: float
     confidence: float
     timestamp: datetime = Field(default_factory=datetime.now)
 
@@ -31,7 +34,8 @@ class PredictionUpdate(BaseModel):
     """Single prediction update message."""
     player_id: str
     course_id: str
-    fit_score: Optional[float] = None
+    predicted_sg: Optional[float] = Field(None, description="Predicted strokes gained per round vs. the field at this course: expected to play well here")
+    course_fit: Optional[float] = Field(None, description="Predicted SG here minus the player's mean predicted SG across all courses: suits this course more than their usual level")
     make_cut_prob: float
     top_10_prob: float
     win_prob: float
@@ -70,7 +74,8 @@ class PredictionResponse(BaseModel):
     player_id: str
     player_name: Optional[str] = None
     course_id: str
-    fit_score: Optional[float] = Field(None, description="Course fit score (strokes)")
+    predicted_sg: Optional[float] = Field(None, description="Predicted strokes gained per round vs. the field at this course: expected to play well here")
+    course_fit: Optional[float] = Field(None, description="Predicted SG here minus the player's mean predicted SG across all courses: suits this course more than their usual level")
     outcome_probabilities: OutcomeProbabilities
     in_field: Optional[bool] = Field(
         None,
@@ -89,6 +94,11 @@ class RankingRequest(BaseModel):
     tournament_name: str = Field(..., description="Tournament identifier")
     courses: List[str] = Field(..., description="Course IDs in tournament")
     aggregation_method: str = Field(default="average", description="How to aggregate course rankings")
+    sort_by: SortBy = Field(
+        default="predicted_sg",
+        description="Rank by predicted_sg (expected to play well here) or course_fit "
+                    "(suits the course more than their usual level)",
+    )
     top_n: int = Field(default=50, ge=1, le=200, description="Number of top players to return")
     
     model_config = ConfigDict(
@@ -97,6 +107,7 @@ class RankingRequest(BaseModel):
                 "tournament_name": "masters_2024",
                 "courses": ["Augusta National"],
                 "aggregation_method": "average",
+                "sort_by": "course_fit",
                 "top_n": 100
             }
         }
@@ -107,8 +118,9 @@ class PlayerRanking(BaseModel):
     rank: int
     player_id: str
     player_name: Optional[str] = None
-    fit_score: float = Field(..., description="Course fit score")
-    ranking_score: float = Field(..., description="Overall ranking score")
+    predicted_sg: float = Field(..., description="Predicted strokes gained per round vs. the field (mean across courses in an aggregate ranking)")
+    course_fit: float = Field(..., description="Predicted SG minus the player's own mean across all courses (mean across courses in an aggregate ranking)")
+    ranking_score: float = Field(..., description="The score the ranking is sorted by: predicted_sg or course_fit")
     win_probability: float = Field(..., description="Estimated win probability")
 
 
@@ -116,6 +128,7 @@ class RankingResponse(BaseModel):
     """Response with tournament rankings."""
     tournament_name: str
     course_id: str
+    sort_by: SortBy = "predicted_sg"
     rankings: List[PlayerRanking]
     aggregate_ranking: Optional[List[PlayerRanking]] = None
     generated_at: datetime = Field(default_factory=datetime.now)

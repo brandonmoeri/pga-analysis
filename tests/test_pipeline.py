@@ -206,7 +206,7 @@ def test_serving_tables_score_every_player_at_every_course(events, courses, tmp_
     assert set(scores["player_id"]) == set(players["player_id"])
     assert list(course_table["course_name"]) == ["Course A Club", "Course B Club"]
 
-    assert np.isfinite(scores["fit_score"]).all()
+    assert np.isfinite(scores["predicted_sg"]).all()
     for col in ["make_cut_prob", "top_10_prob", "win_prob"]:
         assert scores[col].between(0, 1).all()
     # Each course's field is its latest event's size (8 here), and its probabilities add up.
@@ -217,13 +217,18 @@ def test_serving_tables_score_every_player_at_every_course(events, courses, tmp_
         assert (field["win_prob"] <= field["top_10_prob"]).all()
         assert (field["top_10_prob"] <= field["make_cut_prob"]).all()
     assert set(ALL_FEATURES) <= set(scores.columns)
-    # fit_rank orders each course's field by fit_score.
+    # Course fit is the prediction minus the player's own mean, so it sums to 0 per player.
+    player_mean = scores.groupby("player_id")["predicted_sg"].transform("mean")
+    assert scores["course_fit"].to_numpy() == pytest.approx((scores["predicted_sg"] - player_mean).to_numpy())
+    assert scores.groupby("player_id")["course_fit"].sum().to_numpy() == pytest.approx(0, abs=1e-6)
+    # The ranks order each course's field by their own score.
     for _, course in scores.groupby("course_id"):
-        assert list(course.sort_values("fit_rank")["fit_score"]) == sorted(course["fit_score"], reverse=True)
+        assert list(course.sort_values("predicted_rank")["predicted_sg"]) == sorted(course["predicted_sg"], reverse=True)
+        assert list(course.sort_values("course_fit_rank")["course_fit"]) == sorted(course["course_fit"], reverse=True)
 
     # The stored features reproduce the stored score.
     refit = models["course_fit_model"].predict(scores[ALL_FEATURES])
-    assert refit == pytest.approx(scores["fit_score"].to_numpy(), abs=1e-5)
+    assert refit == pytest.approx(scores["predicted_sg"].to_numpy(), abs=1e-5)
 
     assert paths["metrics"].exists()
     assert not list(tmp_path.glob("*.tmp"))

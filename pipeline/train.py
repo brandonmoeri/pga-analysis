@@ -260,7 +260,7 @@ def save_sim_params(sim_params: Dict[str, float], out_dir: Path, model_version: 
 # ----------------------------------------------------------------------------
 
 # Columns of the serving tables, besides the features.
-SCORE_COLUMNS = ["fit_score", "make_cut_prob", "top_10_prob", "win_prob", "in_field"]
+SCORE_COLUMNS = ["predicted_sg", "course_fit", "make_cut_prob", "top_10_prob", "win_prob", "in_field"]
 PLAYER_COLUMNS = ["player_id", "player_name", *[f"{c}_last_10" for c in SG_COLS], "prior_events"]
 
 
@@ -306,10 +306,15 @@ def score_field(
     Score feature rows from ``build_field``: the course fit model's prediction, then the
     outcome probabilities from simulating each course's event. Players outside a course's
     field get probabilities as if they had replaced its weakest entrant.
+
+    ``predicted_sg`` is the model's strokes gained at the course, which mostly reflects
+    how good the player is. ``course_fit`` is that minus the player's own mean prediction
+    across the courses scored, so it says how much more the course suits them than their
+    usual level. Every player is scored at the same courses, so the means are comparable.
     """
     scored = field.rename(columns={"player": "player_name"}).assign(
         player_id=field["player_key"].astype(int).astype(str),
-        fit_score=models["course_fit_model"].predict(field[features]),
+        predicted_sg=models["course_fit_model"].predict(field[features]),
         make_cut_prob=np.nan, top_10_prob=np.nan, win_prob=np.nan, in_field=False,
     )
     params = SimParams(sim_params["tau"], sim_params["sigma"])
@@ -318,17 +323,20 @@ def score_field(
         size, cut = formats[course_id]
         in_field = pick_field(rows, size)
         entrants, outsiders = rows[in_field], rows[~in_field]
-        sims = simulate_event(entrants["fit_score"].to_numpy(), params, cut, n_sims=n_sims, seed=SEED + i)
+        sims = simulate_event(entrants["predicted_sg"].to_numpy(), params, cut, n_sims=n_sims, seed=SEED + i)
         probs = ["make_cut_prob", "top_10_prob", "win_prob"]
         scored.loc[entrants.index, probs] = np.column_stack([sims.make_cut, sims.top_10, sims.win])
         scored.loc[entrants.index, "in_field"] = True
         if len(outsiders):
-            out = outsider_probs(sims, outsiders["fit_score"].to_numpy(), params, seed=SEED + 1000 + i)
+            out = outsider_probs(sims, outsiders["predicted_sg"].to_numpy(), params, seed=SEED + 1000 + i)
             scored.loc[outsiders.index, probs] = np.column_stack([out["make_cut"], out["top_10"], out["win"]])
 
-    scored["fit_rank"] = scored.groupby("course_id")["fit_score"].rank(ascending=False, method="first").astype(int)
-    cols = ["player_id", "player_name", "course_id", *SCORE_COLUMNS, "fit_rank", *features]
-    return scored[cols].sort_values(["course_id", "fit_rank"]).reset_index(drop=True)
+    scored["course_fit"] = scored["predicted_sg"] - scored.groupby("player_id")["predicted_sg"].transform("mean")
+    by_course = scored.groupby("course_id")
+    scored["predicted_rank"] = by_course["predicted_sg"].rank(ascending=False, method="first").astype(int)
+    scored["course_fit_rank"] = by_course["course_fit"].rank(ascending=False, method="first").astype(int)
+    cols = ["player_id", "player_name", "course_id", *SCORE_COLUMNS, "predicted_rank", "course_fit_rank", *features]
+    return scored[cols].sort_values(["course_id", "predicted_rank"]).reset_index(drop=True)
 
 
 def write_serving_tables(

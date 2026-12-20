@@ -22,20 +22,30 @@ class CourseFitService:
     @classmethod
     def predict_player_course_fit(cls, player_id: str, course_id: str) -> Optional[Dict]:
         """
-        Predicted strokes gained for a player at a course, or None if the player
-        isn't scored there. Raises DataUnavailableError if the scores aren't built.
+        A player's predicted strokes gained at a course and their course fit, or None if
+        the player isn't scored there. Raises DataUnavailableError if the scores aren't built.
+
+        ``predicted_sg`` answers "will they play well here?" and mostly reflects overall
+        ability. ``course_fit`` is that minus the player's mean prediction across all
+        courses: "does this course suit them more than their usual level?"
         """
         row = DataService.get_score(player_id, course_id)
         if row is None:
             return None
-        fit_score = float(row["fit_score"])
+        predicted_sg = float(row["predicted_sg"])
+        course_fit = float(row["course_fit"])
         return {
             "player_id": str(player_id),
             "player_name": row["player_name"],
             "course_id": course_id,
-            "fit_score": fit_score,
+            "predicted_sg": predicted_sg,
+            "course_fit": course_fit,
             "confidence": FIT_CONFIDENCE,
-            "interpretation": "Higher is better" if fit_score > 0 else "Lower than average",
+            "interpretation": (
+                f"Expected to {'beat' if predicted_sg >= 0 else 'trail'} the field by "
+                f"{abs(predicted_sg):.2f} strokes per round; the course suits them "
+                f"{'better' if course_fit >= 0 else 'worse'} than their average by {abs(course_fit):.2f}"
+            ),
         }
 
     @classmethod

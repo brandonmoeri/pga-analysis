@@ -1,18 +1,39 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApi } from '../hooks/useApi'
 import { useLookupOptions } from '../hooks/useLookupOptions'
-import { getTournamentRankings } from '../services/api'
+import { getTournamentRankings, type RankingSort } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import RankingTable from '../components/RankingTable'
 import SearchSelect from '../components/SearchSelect'
+
+const SORTS: { value: RankingSort; label: string; help: string }[] = [
+  {
+    value: 'predicted_sg',
+    label: 'Best expected',
+    help: 'Predicted strokes gained: who should play best here. Mostly reflects overall form.',
+  },
+  {
+    value: 'course_fit',
+    label: 'Best suited',
+    help: "Course fit: who this course suits more than their usual level, whatever that level is.",
+  },
+]
 
 export default function Rankings() {
   const options = useLookupOptions()
   const [tournament, setTournament] = useState('')
   const [courses, setCourses] = useState<string[]>([])
+  const [sortBy, setSortBy] = useState<RankingSort>('predicted_sg')
   const rankingsApi = useApi(() =>
-    getTournamentRankings(tournament.trim() || 'Custom field', courses, 50)
+    getTournamentRankings(tournament.trim() || 'Custom field', courses, 50, sortBy)
   )
+
+  // Re-rank when the sort changes after a ranking is shown.
+  const shown = useRef(false)
+  shown.current = rankingsApi.data != null
+  useEffect(() => {
+    if (shown.current && courses.length > 0) rankingsApi.execute()
+  }, [sortBy])
 
   const labelFor = (id: string) => options.courses.find((c) => c.value === id)?.label ?? id
   // Hide courses already picked so they can't be added twice.
@@ -35,7 +56,7 @@ export default function Rankings() {
       <PageHeader
         eyebrow="Tournament rankings"
         title="Leaderboard"
-        subtitle="Rank the field by how well each player's game fits the courses in play."
+        subtitle="Rank the field by who should play best on the courses in play, or by who those courses suit most."
       />
 
       <div className="card">
@@ -86,6 +107,26 @@ export default function Rankings() {
             )}
           </div>
         </div>
+        <fieldset className="mb-6">
+          <legend className="field-label">Rank by</legend>
+          <div className="inline-flex rounded-full bg-sand/50 p-1" role="radiogroup">
+            {SORTS.map((s) => (
+              <button
+                key={s.value}
+                type="button"
+                role="radio"
+                aria-checked={sortBy === s.value}
+                onClick={() => setSortBy(s.value)}
+                className={`px-4 py-1.5 text-sm rounded-full transition ${
+                  sortBy === s.value ? 'bg-pine text-cream shadow-sm' : 'text-pine/70 hover:text-pine'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-pine/55 mt-2">{SORTS.find((s) => s.value === sortBy)?.help}</p>
+        </fieldset>
         <button
           onClick={handleGetRankings}
           disabled={rankingsApi.loading || courses.length === 0}
@@ -98,7 +139,7 @@ export default function Rankings() {
       {rankingsApi.data?.aggregate_ranking && (
         <section className="space-y-4">
           <h2 className="text-2xl font-semibold">Top of the board</h2>
-          <RankingTable players={rankingsApi.data.aggregate_ranking.slice(0, 25)} />
+          <RankingTable players={rankingsApi.data.aggregate_ranking.slice(0, 25)} sortBy={rankingsApi.data.sort_by} />
         </section>
       )}
 

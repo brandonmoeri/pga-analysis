@@ -127,9 +127,9 @@ class RankingStreamService:
                     )
                     batch_rankings.extend(course_batch_rankings)
 
-                # Sort batch by score
+                # Sort batch by predicted strokes gained
                 batch_rankings.sort(
-                    key=lambda x: x["fit_score"],
+                    key=lambda x: x["predicted_sg"],
                     reverse=True
                 )
                 all_rankings.extend(batch_rankings)
@@ -199,7 +199,8 @@ class RankingStreamService:
                 rankings.append({
                     "rank": rank,
                     "player_id": player_id,
-                    "fit_score": fit_result.get("fit_score", 0),
+                    "predicted_sg": fit_result["predicted_sg"],
+                    "course_fit": fit_result["course_fit"],
                     "confidence": fit_result.get("confidence", 0),
                 })
         return rankings
@@ -209,32 +210,25 @@ class RankingStreamService:
         all_rankings: List[Dict],
         top_n: int
     ) -> List[Dict]:
-        """Aggregate rankings and return top N."""
-        player_scores = {}
+        """Average each player's scores across courses; return the top N by predicted SG."""
+        player_scores: Dict[str, List[Dict]] = {}
         for ranking in all_rankings:
-            player_id = ranking["player_id"]
-            if player_id not in player_scores:
-                player_scores[player_id] = []
-            player_scores[player_id].append(ranking["fit_score"])
+            player_scores.setdefault(ranking["player_id"], []).append(ranking)
 
-        aggregate = []
-        for rank, (player_id, scores) in enumerate(
-            sorted(
-                player_scores.items(),
-                key=lambda x: sum(x[1]) / len(x[1]),
-                reverse=True
-            )[:top_n],
-            1
-        ):
-            avg_score = sum(scores) / len(scores)
-            aggregate.append({
+        def mean(rows: List[Dict], key: str) -> float:
+            return float(sum(r[key] for r in rows) / len(rows))
+
+        ordered = sorted(player_scores.items(), key=lambda x: mean(x[1], "predicted_sg"), reverse=True)
+        return [
+            {
                 "rank": rank,
                 "player_id": player_id,
-                "average_fit_score": float(avg_score),
-                "num_courses": len(scores),
-            })
-
-        return aggregate
+                "predicted_sg": mean(rows, "predicted_sg"),
+                "course_fit": mean(rows, "course_fit"),
+                "num_courses": len(rows),
+            }
+            for rank, (player_id, rows) in enumerate(ordered[:top_n], 1)
+        ]
     
 class PredictionStreamService:
     """Service for streaming prediction computations."""
@@ -358,7 +352,8 @@ class PredictionStreamService:
             return {
                 "player_id": player_id,
                 "course_id": course_id,
-                "fit_score": fit_result.get("fit_score") if fit_result else None,
+                "predicted_sg": fit_result.get("predicted_sg") if fit_result else None,
+                "course_fit": fit_result.get("course_fit") if fit_result else None,
                 "make_cut_prob": outcome_result.get("make_cut_probability", 0),
                 "top_10_prob": outcome_result.get("top_10_probability", 0),
                 "win_prob": outcome_result.get("win_probability", 0),

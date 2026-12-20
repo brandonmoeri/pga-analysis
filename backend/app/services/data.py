@@ -182,10 +182,15 @@ class DataService:
         return _record(rows.iloc[0]) if len(rows) else None
 
     @classmethod
-    def get_course_field(cls, course_id: str) -> pd.DataFrame:
-        """Every scored player at a course, best fit first."""
+    def get_course_field(cls, course_id: str, sort_by: str = "predicted_sg") -> pd.DataFrame:
+        """
+        Every scored player at a course, best first by ``sort_by``: ``predicted_sg``
+        (expected to play well here) or ``course_fit`` (suits it more than their usual level).
+        """
+        if sort_by not in SORT_COLUMNS:
+            raise ValueError(f"sort_by must be one of {SORT_COLUMNS}, not {sort_by!r}")
         df = cls._scores()
-        return df[df["course_id"] == course_id].sort_values("fit_score", ascending=False)
+        return df[df["course_id"] == course_id].sort_values([sort_by, "player_id"], ascending=[False, True])
 
     @classmethod
     def get_field_player_ids(cls, course_ids: List[str]) -> List[str]:
@@ -195,15 +200,19 @@ class DataService:
 
     @classmethod
     def get_player_scores(cls, player_id: str) -> pd.DataFrame:
-        """A player's scores at every course, best fit first."""
+        """A player's scores at every course, best course fit first."""
         df = cls._scores()
-        return df[df["player_id"] == str(player_id)].sort_values("fit_score", ascending=False)
+        return df[df["player_id"] == str(player_id)].sort_values("course_fit", ascending=False)
 
 
 # Columns the services read from field_scores.csv, besides the model features.
 SCORE_TABLE_COLUMNS = (
-    "player_id", "player_name", "course_id", "fit_score", "make_cut_prob", "top_10_prob", "win_prob",
+    "player_id", "player_name", "course_id", "predicted_sg", "course_fit", "make_cut_prob", "top_10_prob",
+    "win_prob",
 )
+
+# Scores a course's field can be ranked by.
+SORT_COLUMNS = ("predicted_sg", "course_fit")
 
 
 def _record(row: pd.Series) -> Dict:

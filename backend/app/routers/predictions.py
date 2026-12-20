@@ -68,7 +68,8 @@ async def predict_player_outcome(request: PredictionRequest):
             player_id=request.player_id,
             player_name=row.get("player_name"),
             course_id=request.course_id,
-            fit_score=fit_result["fit_score"] if fit_result else None,
+            predicted_sg=fit_result["predicted_sg"] if fit_result else None,
+            course_fit=fit_result["course_fit"] if fit_result else None,
             outcome_probabilities=OutcomeProbabilities(
                 make_cut=outcome_result["make_cut_probability"],
                 top_10=outcome_result["top_10_probability"],

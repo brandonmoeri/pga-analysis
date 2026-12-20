@@ -20,7 +20,9 @@ UNAVAILABLE = {503: {"model": ErrorResponse, "description": "Data is temporarily
     "/tournament",
     response_model=RankingResponse,
     summary="Get tournament rankings",
-    description="Rank players by course fit at each of a tournament's courses, and across all of them",
+    description="Rank players at a tournament's first course, and across all of its courses, by "
+                "predicted strokes gained (expected to play well here) or course fit (suits the "
+                "course more than their usual level), as `sort_by` says",
     responses=UNAVAILABLE,
 )
 async def get_tournament_rankings(request: RankingRequest):
@@ -31,31 +33,25 @@ async def get_tournament_rankings(request: RankingRequest):
                 raise HTTPException(status_code=404, detail=f"Course '{course_id}' not found")
 
         first = request.courses[0] if request.courses else None
-        per_course = RankingService.rank_players_for_course(first, top_n=request.top_n) if first else None
+        per_course = (
+            RankingService.rank_players_for_course(first, top_n=request.top_n, sort_by=request.sort_by)
+            if first else None
+        )
         ranking = RankingService.aggregate_tournament_ranking(
             tournament_name=request.tournament_name,
             courses=request.courses,
-            top_n=request.top_n
+            top_n=request.top_n,
+            sort_by=request.sort_by,
         )
 
         return RankingResponse(
             tournament_name=request.tournament_name,
             course_id=first or "unknown",
-            rankings=[
-                PlayerRanking(**item, ranking_score=item["fit_score"])
-                for item in (per_course["rankings"] if per_course else [])
-            ],
+            sort_by=request.sort_by,
+            rankings=[PlayerRanking(**item) for item in (per_course["rankings"] if per_course else [])],
             aggregate_ranking=[
-                PlayerRanking(
-                    rank=item["rank"],
-                    player_id=item["player_id"],
-                    player_name=item["player_name"],
-                    fit_score=item["average_fit_score"],
-                    ranking_score=item["average_fit_score"],
-                    win_probability=item["win_probability"],
-                )
-                for item in ranking["aggregate_ranking"]
-            ]
+                PlayerRanking(**item) for item in ranking["aggregate_ranking"]
+            ],
         )
     except HTTPException:
         raise
@@ -70,7 +66,8 @@ async def get_tournament_rankings(request: RankingRequest):
 @router.get(
     "/player/{player_id}/course-fits",
     summary="Get player course fit profile",
-    description="Get player's fit scores across courses, with their rank in each course's field",
+    description="A player's predicted strokes gained and course fit at every course, best fit first, "
+                "with their rank in each course's field by each",
     responses=UNAVAILABLE,
 )
 async def get_player_course_fits(player_id: str):
@@ -80,14 +77,21 @@ async def get_player_course_fits(player_id: str):
         if scores.empty:
             raise HTTPException(status_code=404, detail=f"Player '{player_id}' not found")
         fits = [
-            {"course_id": row.course_id, "fit_score": float(row.fit_score), "ranking": int(row.fit_rank)}
+            {
+                "course_id": row.course_id,
+                "predicted_sg": float(row.predicted_sg),
+                "course_fit": float(row.course_fit),
+                "predicted_rank": int(row.predicted_rank),
+                "course_fit_rank": int(row.course_fit_rank),
+            }
             for row in scores.itertuples(index=False)
         ]
         return {
             "player_id": player_id,
             "player_name": scores["player_name"].iloc[0],
             "course_fits": fits,
-            "average_fit": float(scores["fit_score"].mean()),
+            # Course fit averages to zero by definition, so only predicted SG has a useful mean.
+            "average_predicted_sg": float(scores["predicted_sg"].mean()),
             "courses_analyzed": len(fits),
         }
     except HTTPException:
@@ -109,8 +113,8 @@ async def get_course_difficulty(course_id: str):
     try:
         return {
             "course_id": course_id,
-            "average_fit_score": 0.08,
-            "fit_score_std": 0.62,
+            "average_predicted_sg": 0.08,
+            "predicted_sg_std": 0.62,
             "selectivity": 0.45,
             "trend": "increasing",
             "players_analyzed": 147,
