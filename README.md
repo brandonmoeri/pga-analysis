@@ -122,10 +122,11 @@ pip install -r requirements.txt
 pytest
 ```
 
-There are 65 tests, and they run on a fresh clone using small fixture tables in `tests/fixtures/` (a slice of the real output, 4 players at 2 courses) and synthetic data:
+There are 76 tests, and they run on a fresh clone using small fixture tables in `tests/fixtures/` (a slice of the real output, 4 players at 2 courses) and synthetic data:
 
-- `test_endpoints.py` (26): players, courses, predictions, rankings and explanations served from the fixture tables, including rankings by predicted SG or by course fit, two players who share a name, whether a player is in the simulated field, and SHAP contributions that sum to the model's prediction.
-- `test_data_service.py` (8): CSV caching and reloading, numeric player IDs, and the 503 response when data is missing.
+- `test_endpoints.py` (33): players, courses, predictions, rankings, course fit spread, data info and explanations served from the fixture tables, including rankings by predicted SG or by course fit, two players who share a name, whether a player is in the simulated field, and SHAP contributions that sum to the model's prediction.
+- `test_data_service.py` (9): CSV caching and reloading, numeric player IDs, and the 503 response when data is missing.
+- `test_cli.py` (4): the CLI's `explain` and `features` commands load the model and print results, and exit with a message when it's missing.
 - `test_model_loader.py` (15): manifest checks including library-version rejection (with `xgboost-cpu` counted as XGBoost), legacy models without manifests, and thread safety of the model cache.
 - `test_pipeline.py` (10): no leakage in form and course-history features, the trained model loads with the notebook's feature list, historical events are simulated with their full fields, the simulation's noise is chosen from its grid, and the serving tables score every player at every course, with course fit centred on each player's mean and probabilities that add up over each field.
 - `test_simulate.py` (6): the simulation's probabilities add up across a field and are ordered (win ≤ top 10 ≤ made cut), no-cut events, determinism, and probabilities for players outside the field.
@@ -139,18 +140,16 @@ Behavior with the data and model files present:
 | `GET /api/data/players` | **Works:** `{id, name}` for every player in the field, sorted by surname |
 | `GET /api/data/courses` | **Works:** the curated courses |
 | `GET /api/health`, `/api/health/models` | **Works:** reports model load state and each model's manifest |
-| `POST /api/predictions/player-outcome` | **Works:** predicted SG, course fit, make-cut, top-10 and win probabilities, course history and the top SHAP contributions. Returns 404 for an unknown player or course. The `confidence` field is a fixed value |
+| `POST /api/predictions/player-outcome` | **Works:** predicted SG, course fit, make-cut, top-10 and win probabilities, course history and the top SHAP contributions. Returns 404 for an unknown player or course |
 | `POST /api/explanations/local` | **Works:** SHAP contributions to the predicted SG. Returns 503 if the course fit model isn't loaded |
 | `GET /api/explanations/feature-importance` | **Works:** the course fit model's feature importances |
 | `POST /api/rankings/tournament` | **Works:** ranks the field at the first course, and across all courses by its mean, using `predicted_sg` (the default) or `course_fit` as `sort_by` says. Each row carries both. The body requires `tournament_name` and `courses` |
 | `GET /api/rankings/player/{id}/course-fits` | **Works:** the player's predicted SG and course fit at every course, best fit first, with their rank in each field by both |
-| `GET /api/rankings/course/{id}/difficulty` | **Placeholder:** fixed values |
+| `GET /api/rankings/course/{id}/difficulty` | **Works:** the mean and spread of course fit and predicted SG across the course's field, and its rank among courses by fit spread (`selectivity_rank`, 1 = separates players most) |
 | `GET /api/data/stats/player/{id}` | **Works:** the player's 10-event strokes-gained form |
-| `GET /api/data/info` | **Partial:** player and course counts come from the processed tables; sources and coverage are fixed values |
-| `POST /api/data/update-stats` | **Placeholder:** reports success without fetching data |
-| `GET /api/predictions/historical/{id}` | **Not implemented:** returns an empty list |
+| `GET /api/data/info` | **Works:** player and course counts, and when the field scores were last written |
 | WebSocket `/ws/predictions/tournament` | **Works:** streams batched predictions for every player scored at the courses. Requires `tournament_name` and `courses` query parameters |
-| CLI (`cli.py`) | `info`, `api`, `update`, `predict` and `rank` run. `explain` and `features` show no results because the CLI never loads the models |
+| CLI (`cli.py`) | **Works:** `predict`, `rank`, `explain`, `features`, `info` and `api`. `explain` and `features` load the course fit model themselves |
 
 The React app has Dashboard, Predictions, Rankings and Explanations pages, and it inherits the behavior above.
 

@@ -77,6 +77,11 @@ def test_endpoints_return_503_when_data_missing(tmp_data, path, body):
     assert TestClient(app).post(path, json=body).status_code == 503
 
 
+def test_course_difficulty_returns_503_when_scores_missing(tmp_data):
+    (tmp_data / "courses.csv").write_text("course_id,course_name\nC,Course\n")
+    assert TestClient(app).get("/api/rankings/course/C/difficulty").status_code == 503
+
+
 def test_lookups_raise_when_scores_missing(tmp_data):
     (tmp_data / "players.csv").write_text("player_id,player_name\n1,A. Player\n")
     (tmp_data / "courses.csv").write_text("course_id,course_name\nC,Course\n")

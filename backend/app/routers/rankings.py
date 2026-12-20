@@ -102,24 +102,30 @@ async def get_player_course_fits(player_id: str):
     except Exception as e:
         logger.exception(f"Error getting player course fits: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")
-    
+
+
 @router.get(
     "/course/{course_id}/difficulty",
-    summary="Get course difficulty metrics",
-    description="Get difficulty and selectivity metrics for a course"
+    summary="Get course selectivity metrics",
+    description="The mean and spread of course fit and predicted strokes gained across a course's "
+                "scored field. A larger course_fit_std means the course separates players more by "
+                "fit; selectivity_rank ranks that spread against every scored course (1 = largest)",
+    responses=UNAVAILABLE,
 )
 async def get_course_difficulty(course_id: str):
-    """Get course difficulty metrics."""
+    """A course's fit spread, from the precomputed field scores."""
     try:
-        return {
-            "course_id": course_id,
-            "average_predicted_sg": 0.08,
-            "predicted_sg_std": 0.62,
-            "selectivity": 0.45,
-            "trend": "increasing",
-            "players_analyzed": 147,
-            "interpretation": "Moderate difficulty, below average scoring conditions"
-        }
+        if not DataService.course_exists(course_id):
+            raise HTTPException(status_code=404, detail=f"Course '{course_id}' not found")
+        summary = DataService.get_course_fit_summary(course_id)
+        if summary is None:
+            raise HTTPException(status_code=404, detail=f"No scores for course '{course_id}'")
+        return summary
+    except HTTPException:
+        raise
+    except DataUnavailableError as e:
+        logger.exception(f"Cannot read course scores: {e}")
+        raise HTTPException(status_code=503, detail="Data is temporarily unavailable")
     except Exception as e:
         logger.exception(f"Error getting course difficulty: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")

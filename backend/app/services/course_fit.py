@@ -12,9 +12,6 @@ from backend.app.utils.model_loader import ModelCache
 
 logger = logging.getLogger(__name__)
 
-# Placeholder: the API reports a confidence, but none is defined for these models yet.
-FIT_CONFIDENCE = 0.72
-
 
 class CourseFitService:
     """Handle course fit predictions."""
@@ -40,7 +37,6 @@ class CourseFitService:
             "course_id": course_id,
             "predicted_sg": predicted_sg,
             "course_fit": course_fit,
-            "confidence": FIT_CONFIDENCE,
             "interpretation": (
                 f"Expected to {'beat' if predicted_sg >= 0 else 'trail'} the field by "
                 f"{abs(predicted_sg):.2f} strokes per round; the course suits them "

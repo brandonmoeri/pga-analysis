@@ -241,6 +241,50 @@ def test_player_course_fits():
     assert client.get("/api/rankings/player/nobody/course-fits").status_code == 404
 
 
+def test_course_difficulty_summarises_the_field_scores():
+    data = client.get(f"/api/rankings/course/{VALID_COURSE}/difficulty").json()
+    field = SCORES[SCORES.course_id == VALID_COURSE]
+    assert data["course_id"] == VALID_COURSE
+    assert data["players_analyzed"] == field.player_id.nunique()
+    assert data["mean_course_fit"] == pytest.approx(field.course_fit.mean())
+    assert data["course_fit_std"] == pytest.approx(field.course_fit.std())
+    assert data["mean_predicted_sg"] == pytest.approx(field.predicted_sg.mean())
+    assert data["predicted_sg_std"] == pytest.approx(field.predicted_sg.std())
+    assert data["courses_ranked"] == SCORES.course_id.nunique()
+
+
+def test_course_selectivity_rank_orders_courses_by_fit_spread():
+    by_course = {c: client.get(f"/api/rankings/course/{c}/difficulty").json() for c in (VALID_COURSE, OTHER_COURSE)}
+    most_selective = max(by_course.values(), key=lambda d: d["course_fit_std"])
+    assert most_selective["selectivity_rank"] == 1
+    assert sorted(d["selectivity_rank"] for d in by_course.values()) == [1, 2]
+
+
+def test_course_difficulty_unknown_course_returns_404():
+    assert client.get("/api/rankings/course/fake_course_xyz/difficulty").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# /api/data/info and removed endpoints
+# ---------------------------------------------------------------------------
+
+def test_data_info_reports_only_what_the_tables_hold():
+    data = client.get("/api/data/info").json()
+    assert data["players"] == len(pd.read_csv(FIXTURES_DIR / "processed" / "players.csv"))
+    assert data["courses"] == len(pd.read_csv(FIXTURES_DIR / "processed" / "courses.csv"))
+    assert data["last_updated"] == DataService.last_modified("field_scores.csv")
+    assert set(data) == {"players", "courses", "last_updated"}
+
+
+def test_placeholder_endpoints_are_gone():
+    assert client.post("/api/data/update-stats").status_code == 404
+    assert client.get(f"/api/predictions/historical/{VALID_PLAYER}").status_code == 404
+
+
+def test_predict_reports_no_confidence():
+    assert "confidence" not in predict(VALID_PLAYER, VALID_COURSE).json()
+
+
 # ---------------------------------------------------------------------------
 # /api/explanations
 # ---------------------------------------------------------------------------

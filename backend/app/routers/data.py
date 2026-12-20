@@ -1,15 +1,12 @@
 """
-Data router - data management and updates.
+Data router - players, courses and data metadata.
 """
 
 from fastapi import APIRouter, HTTPException
-from typing import Dict, Optional
-from datetime import datetime
 import logging
 
 from backend.app.models import ErrorResponse
 from backend.app.services.data import DataService, DataUnavailableError
-from backend.app.services.scraper import ScraperService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/data", tags=["data"])
@@ -19,26 +16,6 @@ INTERNAL_SERVER_ERROR = "Internal server error"
 INTERNAL_ERROR_RESPONSES = {
     500: {"model": ErrorResponse, "description": INTERNAL_SERVER_ERROR},
 }
-
-@router.post(
-    "/update-stats",
-    summary="Update player statistics",
-    description="Trigger scraper to fetch latest player statistics",
-    responses=INTERNAL_ERROR_RESPONSES,
-)
-async def update_player_stats():
-    """Trigger update of player statistics from PGA tour."""
-    try:
-        result = ScraperService.update_player_stats()
-        return {
-            "status": result["status"],
-            "message": result.get("message", result.get("error", "Unknown status")),
-            "players_updated": result.get("players_updated", 0),
-            "timestamp": result.get("timestamp")
-        }
-    except Exception as e:
-        logger.exception(f"Error updating stats: {e}")
-        raise HTTPException(status_code=500, detail=INTERNAL_SERVER_ERROR)
 
 
 @router.get(
@@ -114,22 +91,16 @@ async def get_courses():
 @router.get(
     "/info",
     summary="Get data information",
-    description="Get metadata about available data",
+    description="Player and course counts, and when `python -m pipeline.train` last wrote the field scores",
     responses=INTERNAL_ERROR_RESPONSES,
 )
 async def get_data_info():
     """Get information about available data."""
     try:
-        player_info = DataService.get_player_stats_dict()
-        course_info = DataService.get_course_features_dict()
-        scraper_info = ScraperService.get_latest_data_info()
-        
         return {
-            "players": player_info["count"],
-            "courses": course_info["count"],
-            "data_sources": scraper_info["data_sources"],
-            "last_updated": scraper_info["last_updated"],
-            "coverage": scraper_info["coverage"]
+            "players": DataService.get_player_stats_dict()["count"],
+            "courses": DataService.get_course_features_dict()["count"],
+            "last_updated": DataService.last_modified("field_scores.csv"),
         }
     except Exception as e:
         logger.exception(f"Error getting data info: {e}")

@@ -16,7 +16,6 @@ class RankingUpdate(BaseModel):
     player_id: str
     predicted_sg: float
     course_fit: float
-    confidence: float
     timestamp: datetime = Field(default_factory=datetime.now)
 
 class RankingStreamMessage(BaseModel):
@@ -39,7 +38,6 @@ class PredictionUpdate(BaseModel):
     make_cut_prob: float
     top_10_prob: float
     win_prob: float
-    confidence: float
     timestamp: datetime = Field(default_factory=datetime.now)
 
 # Prediction Models
@@ -82,7 +80,6 @@ class PredictionResponse(BaseModel):
         description="Whether the player is in the simulated field at this course. If not, the "
                     "probabilities are as if they had replaced the field's weakest entrant.",
     )
-    confidence: float = Field(..., ge=0, le=1, description="Model confidence score")
     top_features: List[Dict[str, Any]] = Field(default_factory=list, description="Top contributing features")
     course_history: Optional[CourseHistory] = Field(None, description="Player's historical stats at this course")
     timestamp: datetime = Field(default_factory=datetime.now)

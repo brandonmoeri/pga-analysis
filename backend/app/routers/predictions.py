@@ -3,7 +3,6 @@ Predictions router - player outcome predictions.
 """
 
 from fastapi import APIRouter, HTTPException
-from typing import Optional
 from datetime import datetime
 import logging
 
@@ -76,7 +75,6 @@ async def predict_player_outcome(request: PredictionRequest):
                 win=outcome_result["win_probability"]
             ),
             in_field=outcome_result.get("in_field"),
-            confidence=outcome_result["overall_confidence"],
             top_features=top_features,
             course_history=course_history,
             timestamp=datetime.now()
@@ -88,25 +86,4 @@ async def predict_player_outcome(request: PredictionRequest):
         raise HTTPException(status_code=503, detail="Data is temporarily unavailable")
     except Exception as e:
         logger.exception(f"Error in predict_player_outcome: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
-    
-@router.get(
-    "/historical/{player_id}",
-    summary="Get player prediction history",
-    description="Retrieve historical predictions for a player",
-    responses={
-        500: {"model": ErrorResponse, "description": "Internal server error"},
-    },
-)
-async def get_prediction_history(player_id: str, limit: int = 10):
-    """Get historical predictions for a player."""
-    try:
-        return {
-            "player_id": player_id,
-            "prediction_count": 0,
-            "predictions": [],
-            "note": "Prediction history not yet implemented - requires database"
-        }
-    except Exception as e:
-        logger.exception(f"Error getting prediction history: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")

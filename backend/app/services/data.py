@@ -204,6 +204,31 @@ class DataService:
         df = cls._scores()
         return df[df["player_id"] == str(player_id)].sort_values("course_fit", ascending=False)
 
+    @classmethod
+    def get_course_fit_summary(cls, course_id: str) -> Optional[Dict]:
+        """
+        How a course's scored field spreads out, or None if the course isn't scored.
+
+        ``course_fit_std`` is how much the course separates players by fit: a large
+        spread means it suits some players far more than others. ``selectivity_rank``
+        ranks it against every scored course, 1 being the largest spread.
+        """
+        df = cls._scores()
+        summary = df.groupby("course_id").agg(
+            players_analyzed=("player_id", "nunique"),
+            mean_course_fit=("course_fit", "mean"),
+            course_fit_std=("course_fit", "std"),
+            mean_predicted_sg=("predicted_sg", "mean"),
+            predicted_sg_std=("predicted_sg", "std"),
+        )
+        if course_id not in summary.index:
+            return None
+        summary["selectivity_rank"] = summary["course_fit_std"].rank(ascending=False, method="min")
+        row = _record(summary.loc[course_id])
+        row["players_analyzed"] = int(row["players_analyzed"])
+        row["selectivity_rank"] = None if row["selectivity_rank"] is None else int(row["selectivity_rank"])
+        return {"course_id": course_id, **row, "courses_ranked": len(summary)}
+
 
 # Columns the services read from field_scores.csv, besides the model features.
 SCORE_TABLE_COLUMNS = (
