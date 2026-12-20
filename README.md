@@ -94,6 +94,8 @@ It then writes the tables the API serves from, to `data/processed/` (`--data-out
 | `field_scores.csv` | Every player at every course (about 7,500 rows): fit score, simulated made-cut, top-10 and win probabilities, `in_field`, and the feature values behind the fit score |
 | `model_metrics.json` | The 2022 held-out scores below (not written with `--skip-eval`) |
 
+**Data credit:** `players.csv` and `field_scores.csv` are derived from [PGA Tour Golf Data 2015-2022](https://www.kaggle.com/datasets/robikscube/pga-tour-golf-data-20152022) by Rob Mulla on Kaggle, released under [CC0 1.0 (public domain)](https://creativecommons.org/publicdomain/zero/1.0/). The dataset's description says the data was pulled from [Advanced Sports Analytics](https://www.advancedsportsanalytics.com/pga-raw-data). `courses.csv` comes from the curated `data/raw/courses/course_characteristics.csv`.
+
 The API answers predictions and rankings by looking rows up in `field_scores.csv`, so no model runs on those requests. Explanations run XGBoost's built-in TreeSHAP on the stored feature row. The tables are reloaded when the files change, so retraining takes effect without restarting the API. Restart it to pick up new models.
 
 #### Outcome probabilities
@@ -178,7 +180,7 @@ pga-analysis/
 
 ## Data sources
 
-- **Results and strokes gained:** [PGA Tour Golf Data 2015-2022](https://www.kaggle.com/datasets/robikscube/pga-tour-golf-data-20152022) on Kaggle.
+- **Results and strokes gained:** [PGA Tour Golf Data 2015-2022](https://www.kaggle.com/datasets/robikscube/pga-tour-golf-data-20152022) by Rob Mulla on Kaggle, licensed [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), which allows redistribution. Its description credits [Advanced Sports Analytics](https://www.advancedsportsanalytics.com/pga-raw-data) as the original source.
 - **Course characteristics:** a curated file of 30 courses, committed at `data/raw/courses/course_characteristics.csv`. The notebook uses the 25 that match tournament data.
 
 ## Tech stack

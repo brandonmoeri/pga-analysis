@@ -91,21 +91,6 @@ class DataService:
         return cls._load_csv("field_scores.csv", "field scores", ID_DTYPES)
 
     @classmethod
-    def load_tournament_results(cls) -> Optional[pd.DataFrame]:
-        """Load tournament results."""
-        return cls._load_csv("tournament_results.csv", "tournament results")
-
-    @classmethod
-    def get_all_data(cls) -> Dict[str, Optional[pd.DataFrame]]:
-        """Load all required data."""
-        return {
-            "players": cls.load_players(),
-            "courses": cls.load_courses(),
-            "field_scores": cls.load_field_scores(),
-            "tournament_results": cls.load_tournament_results(),
-        }
-
-    @classmethod
     def get_player_stats_dict(cls) -> Dict:
         """Summary of the players table for API responses."""
         df = cls.load_players()
