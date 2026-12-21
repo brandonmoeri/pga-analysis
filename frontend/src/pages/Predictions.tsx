@@ -4,6 +4,7 @@ import { predictPlayerOutcome } from '../services/api'
 import PredictionForm from '../components/PredictionForm'
 import ProbabilityBar from '../components/ProbabilityBar'
 import PageHeader from '../components/PageHeader'
+import { DATA_AS_OF } from '../dataAsOf'
 
 function Tile({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
   return (
@@ -104,6 +105,7 @@ export default function Predictions() {
               <ProbabilityBar label="Top 10" probability={data.outcome_probabilities.top_10} color="yellow" />
               <ProbabilityBar label="Win" probability={data.outcome_probabilities.win} color="red" />
             </div>
+            <p className="mt-5 text-xs text-pine/55">{DATA_AS_OF}</p>
           </div>
         </div>
       )}
