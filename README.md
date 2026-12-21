@@ -2,11 +2,13 @@
 
 [![CI](https://github.com/brandonmoeri/pga-analysis/actions/workflows/ci.yml/badge.svg)](https://github.com/brandonmoeri/pga-analysis/actions/workflows/ci.yml)
 
+**Live app:** [pga-analysis.vercel.app](https://pga-analysis.vercel.app)
+
 Does a golfer's game suit a particular course, once you account for how well they are playing right now? This project tests that question on PGA Tour strokes-gained data from 2015 to 2022, and includes a FastAPI + React app built to serve the results.
 
 **The short answer:** recent form does most of the work. Course information adds a small improvement that is only just distinguishable from zero on one season of holdout data.
 
-> **Project status:** the analysis runs end to end on real data, and the app serves the trained models' predictions, rankings and SHAP explanations for every active player at every curated course. A few secondary endpoints still return placeholder values. See [App status](#app-status).
+> **Project status:** the analysis runs end to end on real data, and the app serves the trained models' predictions, rankings and SHAP explanations for every active player at every curated course. Every endpoint serves real data. See [App status](#app-status).
 
 ## Findings
 
@@ -197,7 +199,7 @@ pga-analysis/
 - [ ] Add tests that exercise real model output
 - [ ] Add weather and betting odds comparisons
 - [x] Ship the models and served tables with the deploy (committed, bundled by `vercel.json`)
-- [ ] Deploy to Vercel and confirm the function bundle fits the 500 MB Python limit (the API's Linux dependencies measure about 394 MB unzipped)
+- [x] Deploy to Vercel and confirm the function bundle fits the 500 MB Python limit (the API's Linux dependencies measure about 394 MB unzipped)
 
 ## License
 
