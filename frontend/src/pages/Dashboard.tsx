@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useApi } from '../hooks/useApi'
 import { getHealth, getDataInfo, getFeatureImportance } from '../services/api'
 import PuttHero, { usePrefersReducedMotion } from '../components/PuttHero'
+import { DATA_AS_OF } from '../dataAsOf'
 
 function ClubhouseHeading() {
   return (
@@ -86,6 +87,7 @@ export default function Dashboard() {
             Predicted strokes gained and course fit for every player in the field, with make-cut,
             top-10 and win probabilities you can actually explain.
           </p>
+          <p className="mt-3 text-sm font-medium text-gold-light">{DATA_AS_OF}</p>
           <div className="mt-8 flex flex-wrap gap-3 [text-shadow:none]">
             <Link to="/predictions" className="btn-primary bg-gold-light text-pine hover:bg-cream">
               Make a prediction
@@ -192,9 +194,10 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {dataApi.data?.last_updated && (
-            <p className="text-xs text-cream/45">Data last updated {dataApi.data.last_updated}</p>
-          )}
+          <p className="text-xs text-cream/45">
+            {DATA_AS_OF}
+            {dataApi.data?.last_updated && <> Files rebuilt {dataApi.data.last_updated}.</>}
+          </p>
         </div>
       </section>
     </>

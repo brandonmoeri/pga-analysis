@@ -1,4 +1,5 @@
 import type { PlayerRanking, RankingSort } from '../services/api'
+import { DATA_AS_OF } from '../dataAsOf'
 
 interface Props {
   players: PlayerRanking[]
@@ -69,6 +70,7 @@ export default function RankingTable({ players, sortBy }: Props) {
           </tbody>
         </table>
       </div>
+      <p className="px-5 py-3 border-t border-sand/70 text-xs text-pine/55">{DATA_AS_OF}</p>
     </div>
   )
 }
