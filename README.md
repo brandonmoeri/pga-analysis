@@ -150,7 +150,7 @@ Behavior with the data and model files present:
 | `GET /api/rankings/course/{id}/difficulty` | **Works:** the mean and spread of course fit and predicted SG across the course's field, and its rank among courses by fit spread (`selectivity_rank`, 1 = separates players most) |
 | `GET /api/data/stats/player/{id}` | **Works:** the player's 10-event strokes-gained form |
 | `GET /api/data/info` | **Works:** player and course counts, and when the field scores were last written |
-| WebSocket `/ws/predictions/tournament` | **Works:** streams batched predictions for every player scored at the courses. Requires `tournament_name` and `courses` query parameters |
+| WebSocket `/ws/predictions/tournament` | **Works locally and in Docker only:** streams batched predictions for every player scored at the courses. Requires `tournament_name` and `courses` query parameters. Not available on the Vercel deploy, because Vercel functions can't host WebSockets |
 | CLI (`cli.py`) | **Works:** `predict`, `rank`, `explain`, `features`, `info` and `api`. `explain` and `features` load the course fit model themselves |
 
 The React app has Dashboard, Predictions, Rankings and Explanations pages, and it inherits the behavior above.
