@@ -124,13 +124,14 @@ pip install -r requirements.txt
 pytest
 ```
 
-There are 76 tests, and they run on a fresh clone using small fixture tables in `tests/fixtures/` (a slice of the real output, 4 players at 2 courses) and synthetic data:
+There are 80 tests, and they run on a fresh clone. Most use small fixture tables in `tests/fixtures/` (a slice of the real output, 4 players at 2 courses) and synthetic data. `test_served_model.py` reads the committed model and tables instead:
 
 - `test_endpoints.py` (33): players, courses, predictions, rankings, course fit spread, data info and explanations served from the fixture tables, including rankings by predicted SG or by course fit, two players who share a name, whether a player is in the simulated field, and SHAP contributions that sum to the model's prediction.
 - `test_data_service.py` (9): CSV caching and reloading, numeric player IDs, and the 503 response when data is missing.
 - `test_cli.py` (4): the CLI's `explain` and `features` commands load the model and print results, and exit with a message when it's missing.
 - `test_model_loader.py` (15): manifest checks including library-version rejection (with `xgboost-cpu` counted as XGBoost), legacy models without manifests, and thread safety of the model cache.
 - `test_pipeline.py` (10): no leakage in form and course-history features, the trained model loads with the notebook's feature list, historical events are simulated with their full fields, the simulation's noise is chosen from its grid, and the serving tables score every player at every course, with course fit centred on each player's mean and probabilities that add up over each field.
+- `test_served_model.py` (4): the committed `course_fit_model.pkl`, loaded with the API's manifest checks, reproduces every `predicted_sg` in the committed `field_scores.csv` from that table's stored features, each `course_fit` is `predicted_sg` minus the player's mean, and every player is scored once at every course. These fail if the model or the tables are retrained or edited without the other.
 - `test_simulate.py` (6): the simulation's probabilities add up across a field and are ordered (win ≤ top 10 ≤ made cut), no-cut events, determinism, and probabilities for players outside the field.
 
 ## App status
@@ -196,7 +197,7 @@ pga-analysis/
 - [x] Train the API's models from the notebook's features (`python -m pipeline.train`)
 - [x] Build the processed data files from the same pipeline (`python -m pipeline.train`)
 - [ ] Extend course coverage and test the course effect on more seasons
-- [ ] Add tests that exercise real model output
+- [x] Add tests that exercise real model output
 - [ ] Add weather and betting odds comparisons
 - [x] Ship the models and served tables with the deploy (committed, bundled by `vercel.json`)
 - [x] Deploy to Vercel and confirm the function bundle fits the 500 MB Python limit (the API's Linux dependencies measure about 394 MB unzipped)
